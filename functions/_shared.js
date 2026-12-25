@@ -14,7 +14,11 @@ export function nowIso() {
 }
 
 export function siteUrl(env, request) {
-  return String(env.SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
+  const requestOrigin = new URL(request.url).origin;
+  // Pages deployments can be reached through *.pages.dev before a custom
+  // domain is active. Keep OAuth and checkout redirects on the host in use.
+  if (new URL(requestOrigin).hostname.endsWith(".pages.dev")) return requestOrigin;
+  return String(env.SITE_URL || requestOrigin).replace(/\/$/, "");
 }
 
 export function slugify(value) {
