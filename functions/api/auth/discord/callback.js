@@ -16,16 +16,13 @@ export async function onRequestGet({ request, env }) {
   const verifier = cookieValue(request, "zvro_oauth_verifier");
   const linking = savedState.startsWith(LINK_STATE);
   const toAccount = (result, ...cookies) => {
-    const headers = new Headers({ location: `${siteUrl(env, request)}/account.html${result ? `?link=${result}` : ""}` });
+    const headers = new Headers({ location: `${siteUrl(env, request)}/account${result ? `?link=${result}` : ""}` });
     for (const value of [...cookies, cookie("zvro_oauth_state", "", 0), cookie("zvro_oauth_verifier", "", 0)]) headers.append("Set-Cookie", value);
     return new Response(null, { status: 302, headers });
   };
-  if (linking && state === savedState && url.searchParams.has("error")) return toAccount("cancelled");
-  if (!code || !state || !savedState || state !== savedState || !verifier) {
-    return error("Discord sign-in could not be verified. Please try again.", 400, {
-      "set-cookie": cookie("zvro_oauth_state", "", 0),
-    });
-  }
+  // The browser shows whatever this answers, so every problem goes to the account page, which explains it.
+  if (state && state === savedState && url.searchParams.has("error")) return toAccount(linking ? "cancelled" : "sign-in-cancelled");
+  if (!code || !state || !savedState || state !== savedState || !verifier) return toAccount("sign-in-failed");
 
   const callback = `${siteUrl(env, request)}/api/auth/discord/callback`;
   const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
@@ -40,12 +37,12 @@ export async function onRequestGet({ request, env }) {
       code_verifier: verifier,
     }),
   });
-  if (!tokenResponse.ok) return error("Discord could not complete sign-in. Please try again.", 502);
+  if (!tokenResponse.ok) return toAccount("sign-in-failed");
   const token = await tokenResponse.json();
   const userResponse = await fetch("https://discord.com/api/users/@me", {
     headers: { authorization: `Bearer ${token.access_token}` },
   });
-  if (!userResponse.ok) return error("Discord account details could not be read.", 502);
+  if (!userResponse.ok) return toAccount("sign-in-failed");
   const discordUser = await userResponse.json();
   const discordId = String(discordUser.id);
 

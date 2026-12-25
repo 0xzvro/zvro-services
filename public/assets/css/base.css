@@ -50,6 +50,13 @@ table { border-collapse: collapse; width: 100%; }
 :focus-visible { outline: 2px solid var(--color-accent-soft); outline-offset: 3px; }
 ::selection { background: var(--color-accent-soft); color: var(--color-accent-ink); }
 
+/* Pages fade into each other. The header holds still. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(*) { animation-duration: var(--duration-base); }
+  .site-header { view-transition-name: site-header; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, ::before, ::after {

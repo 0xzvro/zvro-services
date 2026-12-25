@@ -28,7 +28,7 @@ The sign-in link (`.login-link`) is updated by `storefront.js`, so pages with th
 `shell.css` styles `.cart-link` and `.cart-count`. Place this just before the Discord link in `partials/header.html`:
 
 ```html
-<a class="cart-link" href="/cart.html" aria-label="Cart" title="Cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.2l2.3 11h10.3L20 7.5H6"/><circle cx="8.8" cy="19.2" r="1.3"/><circle cx="16.6" cy="19.2" r="1.3"/></svg><span class="cart-count" data-cart-count aria-hidden="true" hidden></span></a>
+<a class="cart-link" href="/cart" aria-label="Cart" title="Cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.2l2.3 11h10.3L20 7.5H6"/><circle cx="8.8" cy="19.2" r="1.3"/><circle cx="16.6" cy="19.2" r="1.3"/></svg><span class="cart-count" data-cart-count aria-hidden="true" hidden></span></a>
 ```
 
 Hide the count when the cart is empty, and put the number in the link's `aria-label`.

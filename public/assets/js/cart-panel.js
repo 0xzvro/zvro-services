@@ -1,4 +1,4 @@
-// The small cart that opens from the header and after adding a product. The full cart is /cart.html.
+// The small cart that opens from the header and after adding a product. The full cart is /cart.
 import { addToCart, cartItems, setQuantity } from "./cart.js";
 import { button, cartLines, cartTotal, checkoutControls, el, lineArt, lineTitle, link, loadStore, money } from "./cart-view.js";
 
@@ -52,7 +52,7 @@ function render() {
     el("div", "cart-panel-foot",
       el("p", "cart-panel-total", el("span", "", "Total"), el("strong", "", cartTotal(lines))),
       ...checkoutControls(store, lines, (text) => { message.textContent = text; render(); }),
-      link("/cart.html", "button secondary", "View full cart")),
+      link("/cart", "button secondary", "View full cart")),
   );
 }
 
@@ -75,7 +75,7 @@ async function refresh() {
   } catch {
     if (!store) {
       body.replaceChildren(el("p", "cart-panel-empty", "Prices didn’t load. Everything in your cart is still saved."),
-        button("button", "Try again", () => void refresh()), link("/cart.html", "button secondary", "View full cart"));
+        button("button", "Try again", () => void refresh()), link("/cart", "button secondary", "View full cart"));
     }
   }
   body.removeAttribute("aria-busy");

@@ -59,6 +59,10 @@ All tokens (color, type, spacing, radii, shadows, motion) are declared in `publi
 
 ## 4. Pages and what each page does
 
+Link to pages without `.html`. Cloudflare Pages redirects the `.html` addresses, which costs an extra trip. Any address that doesn't exist gets `public/404.html` with a real 404.
+
+`vite.config.js` adds a link preview (title, description, picture), a canonical address and the early font and catalog loads to every page's head. For products and categories, `functions/product.js`, `functions/category.js` and `functions/categories/[slug].js` replace the preview with the saved name, price and picture, because Discord and search engines don't run scripts. `functions/sitemap.xml.js` lists the public pages.
+
 ### `/` — storefront landing and category selection
 
 File: `public/index.html`
@@ -67,7 +71,7 @@ The landing page has a hero with one main action, a live status strip from `/api
 
 The HTML includes useful static fallback content so the shell remains understandable before data loads. `public/assets/js/storefront.js` hydrates category/product areas from `/api/catalog`, updates sign-in navigation for logged-in users, and shows an “Add to cart” button for each product.
 
-### `/categories/r6.html`, `/categories/rust.html`, `/categories/hwid.html` — category landing/listing pages
+### `/categories/r6`, `/categories/rust`, `/categories/hwid` — category landing/listing pages
 
 Files: `public/categories/r6.html`, `public/categories/rust.html`, `public/categories/hwid.html`
 
@@ -75,7 +79,7 @@ Each route has a category-specific slug on the body (`data-category-slug`), brea
 
 `public/category.html` is also a generic category document used by the current storefront script/checkout cancel link; preserve it unless routing is intentionally revised. Product pages must remain accessible by category after content is added from the admin page.
 
-### `/status.html` — public service status
+### `/status` — public service status
 
 File: `public/status.html`
 
@@ -83,19 +87,19 @@ This is the public status page, not an admin-only view. It displays an overall s
 
 Service states are `operational`, `updating`, `down`, `maintenance`, and `limited`, plus `unknown` until one is set. Products use the same five. Incident states are `investigating`, `identified`, `monitoring`, and `resolved`. The seeded components are Storefront, Checkout, and Discord sign-in. Admin can change component names, state, notes, and incident updates.
 
-### `/account.html` — signed-in customer account
+### `/account` — signed-in customer account
 
 File: `public/account.html`
 
 Shows the signed-in customer using `/api/auth/me`, their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders. Signed-out visitors get the sign-in choices here (`assets/js/sign-in.js`).
 
-### `/product.html?slug=<product slug>` — product page
+### `/product?slug=<product slug>` — product page
 
 Files: `public/product.html`, `public/assets/js/product-page.js`
 
 Every product card links here. The page shows the artwork, full description (line breaks are kept), price, status and stock, an "Add to cart" button, and up to three more products from the same category. Data comes from `/api/catalog`; the card and the page share `buyArea()` in `storefront.js`. Changing a product's slug on the Dev page changes its link.
 
-### `/cart.html` — cart
+### `/cart` — cart
 
 Files: `public/cart.html`, `public/assets/js/cart-page.js`, `public/assets/js/cart.js`
 
@@ -105,17 +109,17 @@ The header’s cart button and every `data-cart-add` button open a small panel (
 
 File: `public/admin/index.html`
 
-This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It contains five management areas:
+This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It opens with an overview: what stops the store from selling or delivering, and the last 30 days of sales. Below it are five management areas:
 
 1. **Categories** — create, edit, delete, sort, show/hide; fields include title, slug, description, image, order, visibility.
-2. **Products** — create, edit, delete, assign category, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
-3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts and deletes incident updates.
+2. **Products** — create, edit, delete, assign category, change the price and status in the list, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
+3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts, updates and deletes incidents.
 4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys, one given out per unit sold.
-5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again.
+5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again, search every order, and mark one as refunded, which takes its key and download off the customer’s account. It moves no money.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
 
-### `/checkout/success.html` — Stripe return page
+### `/checkout/success` — Stripe return page
 
 File: `public/checkout/success.html`
 
@@ -224,7 +228,7 @@ The migration seeds R6/Rust/HWID and three `unknown` status components. Existing
 
 ### R2 artwork and PSD workflow
 
-The admin artwork control accepts PNG, JPEG, and WebP. It also advertises PSD in the UI workflow. `admin.js` uses the `ag-psd` package in the browser to read the PSD’s merged canvas and create a WebP preview. The upload endpoint stores the preview and original source in R2. The public media endpoint serves the preview image, while the original PSD stays in the private bucket. If a PSD has no merged preview, the UI reports an error and asks for a flattened image export. Don’t claim that a full layered PSD editor exists: upload stores the original file and makes a preview; editing layers still requires a design application.
+The admin artwork control accepts PNG, JPEG, and WebP. It also advertises PSD in the UI workflow. `admin.js` uses the `ag-psd` package in the browser to read the PSD’s merged canvas and create a WebP preview. The upload endpoint stores the preview and original source in R2. The public media endpoint serves the preview image, while the original PSD stays in the private bucket. Every other picture is saved as WebP, at most 2000 pixels wide or tall, by `assets/js/admin-pictures.js`, and its original goes to the private source files. If a PSD has no merged preview, the UI reports an error and asks for a flattened image export. Don’t claim that a full layered PSD editor exists: upload stores the original file and makes a preview; editing layers still requires a design application.
 
 ### Product files
 
@@ -262,11 +266,11 @@ The success page is not itself payment verification. Never place Stripe keys or 
 
 Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (ERC-20) is built but off, because `CRYPTO_USDT_ETH_ADDRESS` is empty. The money goes straight to the store's own receiving addresses, now from a Coinbase account, whose public addresses are the `CRYPTO_*` values in `wrangler.toml`. An empty address turns that coin off. ETH and USDT also stay off until the `BLOCKSCOUT_API_KEY` secret exists. The site never holds a private key or recovery phrase, so it can't move or refund anything.
 
-- `POST /api/checkout` with a `coin` records a pending order and sends the customer to `/checkout/crypto.html?order=<id>`. Bitcoin, SOL and ETH use the current Coinbase price, or Kraken's if Coinbase is down. One USDT always counts as one dollar.
+- `POST /api/checkout` with a `coin` records a pending order and sends the customer to `/checkout/crypto?order=<id>`. Bitcoin, SOL and ETH use the current Coinbase price, or Kraken's if Coinbase is down. One USDT always counts as one dollar.
 - Each order asks for a slightly different amount, usually less than 20 cents over the price. The exact amount is how `functions/_crypto.js` recognizes the payment, so a payment of any other amount is never matched.
 - The price holds for 60 minutes. Payments made up to 90 minutes after checkout (24 hours for Bitcoin) still count. After that the order fails.
 - Bitcoin needs one confirmation. Solana payments must be finalized, and Ethereum payments about 3 minutes old. Then the order is paid and delivered like a Stripe one.
-- `functions/_chains.js` reads the public services: mempool.space and blockstream.info, public Solana RPC servers, and Blockscout. It looks when a payment page is open and when anyone loads the store or the Dev page, at most every 10 seconds per coin, or 20 on Ethereum to stay within Blockscout's free plan. There is no timer, so with no visitors at all, an order waits for the next visit.
+- `functions/_chains.js` reads the public services: mempool.space and blockstream.info, public Solana RPC servers, and Blockscout. It looks when a payment page is open and when anyone loads the store or the Dev page, at most every 10 seconds per coin, or 20 on Ethereum to stay within Blockscout's free plan. With no visitors, `.github/workflows/check-payments.yml` loads the catalog about every 10 minutes, which does the same. GitHub turns that schedule off after 60 days without a commit; turn it on again under Actions.
 - The Orders panel on the Dev page lists money that matched no order, and has "Mark as paid" for crypto orders.
 - `migrations/0008_crypto_payments.sql` adds `crypto_payments` (what each order asks for), `crypto_transactions` (what arrived), and `crypto_checks`.
 
@@ -288,9 +292,9 @@ Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (
 | `/api/admin/catalog` | DELETE | Delete category or product |
 | `/api/admin/status` | GET | Admin status components and incident history |
 | `/api/admin/status` | POST | Save status components or create incident |
-| `/api/admin/status` | DELETE | Delete incident |
+| `/api/admin/status` | DELETE | Delete an incident, or a service with `kind: "component"` |
 | `/api/admin/orders` | GET | Recent orders for admin |
-| `/api/admin/orders` | POST | Mark a crypto order as paid, dismiss an unmatched payment, deliver by hand, deliver from stock, or resend the Discord message or email |
+| `/api/admin/orders` | POST | Mark a crypto order as paid, mark an order as refunded, dismiss an unmatched payment, deliver by hand, deliver from stock, or resend the Discord message or email |
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
 | `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
 | `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
@@ -304,6 +308,8 @@ Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (
 | `/api/stripe/webhook` | POST | Verify Stripe signature and update order state |
 
 ## 9. Cloudflare configuration
+
+`public/_headers` sets the security headers. Its Content-Security-Policy only allows scripts and connections from the store itself, so a new outside service has to be added there first. Files with a hashed name are in `/assets/built/` and are cached for a year.
 
 Cloudflare Pages project: `zvro-services`  
 Build command: `npm run build`  
@@ -392,6 +398,7 @@ When asked to modify this project:
 
 - Product/category content must be created or edited through the Dev page after Discord admin sign-in; seeded database values are the initial categories and empty status services.
 - Checkout requires Stripe secrets and a configured webhook. A visible checkout action alone does not mean payment processing has been fully configured.
+- Refunds are recorded by hand on the Dev page.
 - The PSD flow generates a flattened preview and stores the source; it is not a browser-based PSD layer editor.
 - Refunds made in Stripe do not update an order yet, and stopping a refunded customer’s key is up to the service that issued it.
 - Bounced emails are not reported back to the site; look in the Resend dashboard.

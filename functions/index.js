@@ -1,15 +1,13 @@
 import { savedHero } from "./_hero.js";
+import { freshPage, readPage } from "./_page.js";
 
 // Long headlines, and long words, get a smaller size. Same rule as assets/js/admin-home.js.
 const isLong = (title) => title.length > 36 || /\S{10,}/.test(title);
 
 /** Puts the saved top section into the home page before it is sent, so visitors never see the old text first. */
-export async function onRequestGet({ request, env, next }) {
-  // The page file can be unchanged while the saved text is not, so never answer "not modified" from the file alone.
-  const headers = new Headers(request.headers);
-  headers.delete("if-none-match");
-  headers.delete("if-modified-since");
-  const page = await next(new Request(request, { headers }));
+export async function onRequestGet(context) {
+  const { env } = context;
+  const page = await readPage(context);
 
   let hero = null;
   try { hero = await savedHero(env); } catch { /* Without the database, the built-in section is shown. */ }
@@ -34,9 +32,5 @@ export async function onRequestGet({ request, env, next }) {
       },
     })
     .transform(page);
-  const result = new Response(response.body, response);
-  result.headers.delete("etag");
-  result.headers.delete("last-modified");
-  result.headers.set("cache-control", "no-cache");
-  return result;
+  return freshPage(response);
 }

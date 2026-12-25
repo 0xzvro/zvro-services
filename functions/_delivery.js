@@ -149,7 +149,7 @@ export async function messageCustomer(env, request, orderId, { again = false } =
   try {
     const site = siteUrl(env, request);
     const items = await withDelivery(env, claimed.results, site);
-    const profileUrl = `${site}/account.html`;
+    const profileUrl = `${site}/account`;
     const sendDiscord = async () => {
       const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
       await discord(env, `/channels/${channel.id}/messages`, {

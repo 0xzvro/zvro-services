@@ -4,7 +4,7 @@ import { error, getUser, siteUrl } from "../../_shared.js";
 function toAccount(env, request, download) {
   return new Response(null, {
     status: 302,
-    headers: { location: `${siteUrl(env, request)}/account.html?download=${encodeURIComponent(download)}`, "cache-control": "no-store" },
+    headers: { location: `${siteUrl(env, request)}/account?download=${encodeURIComponent(download)}`, "cache-control": "no-store" },
   });
 }
 
