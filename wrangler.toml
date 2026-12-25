@@ -5,8 +5,8 @@ compatibility_date = "2025-03-01"
 [vars]
 SITE_URL = "https://zvroservices.ink"
 DISCORD_INVITE_URL = "https://discord.gg/VFGTdncfqm"
-DISCORD_GUILD_ID = ""
-ADMIN_ROLE_ID = ""
+DISCORD_GUILD_ID = "1585824069784436869"
+ADMIN_ROLE_ID = "1585942553188900904"
 ADMIN_DISCORD_IDS = ""
 ADMIN_SESSION_TTL_SECONDS = "3600"
 

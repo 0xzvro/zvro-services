@@ -8,7 +8,7 @@ Zvro Services is a storefront built for Cloudflare Pages. The pages are generate
 2. In this folder, run `npm install` once.
 3. Run `npm run dev` and open `http://127.0.0.1:8081/`.
 
-The Vite preview serves the visual pages. The Discord login, admin tools, database, image uploads, status data, and Stripe checkout need the Cloudflare Pages local runtime and configured services; use `npm run pages:dev` after setting up the bindings below.
+The Vite preview serves the visual pages. Its sign-in link shows a note because Vite does not run the Cloudflare API. Discord login, admin tools, database, image uploads, status data, and Stripe checkout use the Cloudflare Pages local runtime; run `npm run pages:dev` after setting up the bindings below.
 
 ## Cloudflare Pages setup
 
@@ -29,6 +29,8 @@ Create a Discord application and add this exact OAuth2 redirect URL:
 `https://zvroservices.ink/api/auth/discord/callback`
 
 In Cloudflare Pages settings, add these secrets as encrypted variables: `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Set the public variable `DISCORD_GUILD_ID` to your server ID and `ADMIN_ROLE_ID` to the ID of the role that should control the dev page. Turn on Developer Mode in Discord, then copy the server and role IDs. The Discord account signing in needs the chosen role. The site requests `identify` and `guilds.members.read` so it can check that role after sign-in. You can use `ADMIN_DISCORD_IDS` as an optional comma-separated emergency allowlist, but the role check is the normal path.
+
+For local OAuth, also add `http://127.0.0.1:8788/api/auth/discord/callback` to the Discord application's allowed redirects. Create a `.dev.vars` file in the repository root with `SITE_URL=http://127.0.0.1:8788`, `DISCORD_CLIENT_ID=...`, and `DISCORD_CLIENT_SECRET=...`, then use `npm run pages:dev`. `.dev.vars` is ignored by Git. The D1 migration must also be applied locally before the login callback can save a session.
 
 ## Stripe checkout
 

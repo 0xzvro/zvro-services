@@ -144,6 +144,12 @@ async function hydrateCategoryPage() {
 async function hydrateSignIn() {
   const links = document.querySelectorAll(".login-link");
   if (!links.length) return;
+  if (import.meta.env.DEV) {
+    links.forEach((link) => link.addEventListener("click", (event) => {
+      event.preventDefault();
+      window.alert("Discord sign-in is handled by Cloudflare Pages Functions, which this visual-only preview does not run. Start the Pages preview with npm run pages:dev after setting the Discord app credentials in your local Cloudflare settings.");
+    }));
+  }
   try {
     const response = await fetch("/api/auth/me", { headers: { accept: "application/json" } });
     if (!response.ok) return;
