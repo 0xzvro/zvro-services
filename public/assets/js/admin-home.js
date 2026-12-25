@@ -1,3 +1,5 @@
+import { heroArt } from "./builtin-art.js";
+
 // Editor for the home page's top section. The Dev page shows the section as customers see it,
 // and the text is typed straight into it.
 
@@ -10,7 +12,6 @@ const BUILT_IN = {
 };
 // Same rule as functions/index.js.
 const isLong = (title) => title.length > 36 || /\S{10,}/.test(title);
-const LINE_ART = "/assets/img/hero.svg";
 // Limits match functions/api/admin/home.js.
 const FIELDS = { title: ["Headline", 80], lede: ["Paragraph", 300], buttonLabel: ["Button text", 30] };
 
@@ -32,7 +33,7 @@ export function createHomeEditor({ request, post, remove, show, confirmAction, c
   function showPicture(url) {
     if (picture.src.startsWith("blob:")) URL.revokeObjectURL(picture.src);
     picture.classList.toggle("is-custom", Boolean(url));
-    picture.src = url || LINE_ART;
+    picture.src = url || heroArt;
   }
   function update() {
     const dirty = isDirty();

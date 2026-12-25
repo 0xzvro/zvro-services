@@ -62,9 +62,12 @@
           <label class="field">URL slug<input class="input" name="slug" maxlength="80" placeholder="r6" autocapitalize="none" spellcheck="false"></label>
           <label class="field full">Description<input class="input" name="description" maxlength="500" placeholder="Short category description"></label>
           <div class="admin-artwork full">
-            <img data-artwork alt="Current artwork" hidden>
+            <div class="category-preview">
+              <figure><div class="category-hero"><div class="category-cover"><img data-artwork alt="Category picture"></div><p class="category-subtitle" id="category-preview-text"></p></div><figcaption class="admin-hint">Category page</figcaption></figure>
+              <figure><div class="category-art"><img data-artwork alt=""></div><figcaption class="admin-hint">Home page</figcaption></figure>
+            </div>
             <label class="field">Category image<input class="input" name="image" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="category-image-hint"></label>
-            <p class="admin-hint" id="category-image-hint">PNG, JPG or WebP, up to 16 MB.</p>
+            <p class="admin-hint" id="category-image-hint">PNG, JPG or WebP, up to 16 MB. Use a wide picture with the subject in the middle, because the edges are cut off in some places.</p>
           </div>
           <label class="field">Sort order<input class="input" name="sortOrder" type="number" min="0" max="9999" value="0"></label>
           <label class="admin-check"><input name="active" type="checkbox" checked><span>Show in store<small>Turn off to hide this category from customers.</small></span></label>

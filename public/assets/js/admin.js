@@ -1,5 +1,6 @@
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
+import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { NOT_SET, STATUSES, statusIcon } from "./statuses.js";
 
 const byId = (id) => document.getElementById(id);
@@ -58,9 +59,12 @@ function statusPicker(label, current, onChange) {
   return box;
 }
 function pill(label, tone) { const item = el("span", "admin-pill", label); item.dataset.tone = tone; return item; }
-function thumb(item) {
-  const box = el("span", "admin-thumb"); box.setAttribute("aria-hidden", "true"); box.textContent = item.title.slice(0, 2).toUpperCase();
-  if (item.imageUrl) { const image = el("img"); image.alt = ""; image.loading = "lazy"; image.addEventListener("error", () => image.remove()); image.src = item.imageUrl; box.append(image); }
+const categorySlug = (kind, item) => (kind === "category" ? item?.slug : state.categories.find((entry) => entry.id === item?.categoryId)?.slug);
+/** Falls back like the store does when an upload is missing. */
+function setPicture(image, url, slug) { image.onerror = () => { image.onerror = null; image.src = categoryArt(slug); }; image.src = pictureUrl(url, slug); }
+function thumb(kind, item) {
+  const box = el("span", "admin-thumb"); box.setAttribute("aria-hidden", "true");
+  const image = el("img"); image.alt = ""; image.loading = "lazy"; setPicture(image, item.imageUrl, categorySlug(kind, item)); box.append(image);
   return box;
 }
 function empty(text) { return el("p", "admin-empty", text); }
@@ -82,12 +86,16 @@ async function removeRecord(kind, label, detail, url, body) {
 }
 
 function newButton(kind) { return document.querySelector(`[data-new="${kind}"]`); }
-function showArtwork(form, url) {
-  const image = form.querySelector("[data-artwork]");
-  if (image.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
-  image.hidden = !url;
-  if (url) image.src = url; else image.removeAttribute("src");
+function showArtwork(form, url, item = null) {
+  const kind = form.dataset.kind; const images = form.querySelectorAll("[data-artwork]");
+  if (images[0].src.startsWith("blob:")) URL.revokeObjectURL(images[0].src);
+  for (const image of images) {
+    // A new product has no picture yet. A category always has one, because the store gives it line art.
+    image.hidden = kind === "product" && !url && !item;
+    if (image.hidden) { image.onerror = null; image.removeAttribute("src"); } else setPicture(image, url, categorySlug(kind, item));
+  }
 }
+function showCategoryText() { byId("category-preview-text").textContent = byId("category-form").elements.description.value.trim(); }
 function resetForm(form) {
   form.reset(); form.elements.id.value = ""; form.hidden = true; setMessage(form, ""); showArtwork(form, "");
   newButton(form.dataset.kind).setAttribute("aria-expanded", "false");
@@ -104,7 +112,7 @@ function openForm(kind, item = null) {
     form.elements.price.value = item ? (Number(item.priceCents) / 100).toFixed(2) : "0.00";
     fillStatusOptions(form.elements.status, item?.status || "operational", true);
   }
-  showArtwork(form, item?.imageUrl || "");
+  showArtwork(form, item?.imageUrl || "", item); showCategoryText();
   newButton(kind).setAttribute("aria-expanded", "true");
   form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   form.elements.title.focus({ preventScroll: true });
@@ -132,7 +140,7 @@ function catalogRow(kind, item, meta, detail) {
     button("Edit", "secondary", () => openForm(kind, item), `Edit ${item.title}`),
     button("Delete", "danger", () => removeRecord(kind, item.title, detail, "/api/admin/catalog", { kind, id: item.id }), `Delete ${item.title}`),
   );
-  row.append(thumb(item), main);
+  row.append(thumb(kind, item), main);
   if (kind === "product") row.append(el("span", "admin-price", money(item.priceCents, item.currency)));
   row.append(pill(item.active ? "Visible" : "Hidden", item.active ? "on" : "off"), actions);
   return row;
@@ -254,11 +262,12 @@ for (const kind of ["category", "product"]) {
   form.elements.image.addEventListener("change", () => {
     const file = form.elements.image.files[0]; const problem = file ? checkFile(kind, file) : "";
     setMessage(form, problem, Boolean(problem));
-    const saved = (kind === "category" ? state.categories : state.products).find((item) => item.id === form.elements.id.value)?.imageUrl || "";
+    const item = (kind === "category" ? state.categories : state.products).find((entry) => entry.id === form.elements.id.value);
     // Browsers can't draw a PSD, so keep showing the saved artwork until it is converted.
-    showArtwork(form, file && !problem && !isPsd(file) ? URL.createObjectURL(file) : saved);
+    showArtwork(form, file && !problem && !isPsd(file) ? URL.createObjectURL(file) : item?.imageUrl || "", item);
   });
 }
+byId("category-form").elements.description.addEventListener("input", showCategoryText);
 byId("add-component").addEventListener("click", () => {
   state.components.push({ id: crypto.randomUUID(), name: "", state: "unknown", message: "", unsaved: true });
   renderComponents(); markStatusDirty(); byId("component-list").querySelector(".admin-row:last-child input").focus();

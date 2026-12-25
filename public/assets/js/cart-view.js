@@ -1,4 +1,5 @@
 // What the cart panel and the cart page share: current products, prices, problems and the checkout button.
+import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout } from "./cart.js";
 
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
@@ -58,8 +59,8 @@ export function lineArt({ product }) {
   art.alt = "";
   art.width = 96;
   art.height = 72;
-  art.addEventListener("error", () => { art.src = "/assets/img/categories/default.svg"; }, { once: true });
-  art.src = product?.imageUrl || "/assets/img/categories/default.svg";
+  art.addEventListener("error", () => { art.src = categoryArt("default"); }, { once: true });
+  art.src = pictureUrl(product?.imageUrl, "default");
   return art;
 }
 

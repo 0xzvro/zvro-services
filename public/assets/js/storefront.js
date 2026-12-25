@@ -1,3 +1,4 @@
+import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { statusBadge, statusIcon, statusInfo } from "./statuses.js";
 
 const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
@@ -15,7 +16,6 @@ const formatMoney = (cents, currency = "usd") => {
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 export const productHref = (product) => `/product.html?slug=${encodeURIComponent(product.slug)}`;
 export const categoryHref = (slug) => (BUILT_IN.includes(slug) ? `/categories/${slug}.html` : `/category.html?slug=${encodeURIComponent(slug)}`);
-const defaultArt = (slug) => `/assets/img/categories/${BUILT_IN.includes(slug) ? slug : "default"}.svg`;
 const lowestPrice = (products) => products.filter((item) => Number(item.priceCents) > 0).sort((a, b) => a.priceCents - b.priceCents)[0];
 
 export function el(tag, className, ...children) {
@@ -40,8 +40,8 @@ export function artwork(url, slug) {
   image.width = 1200;
   image.height = 900;
   image.decoding = "async";
-  image.addEventListener("error", () => { image.src = defaultArt(slug); }, { once: true });
-  image.src = url || defaultArt(slug);
+  image.addEventListener("error", () => { image.src = categoryArt(slug); }, { once: true });
+  image.src = pictureUrl(url, slug);
   return image;
 }
 
