@@ -4,7 +4,7 @@
 
 ## 1. What this project is
 
-Zvro Services is a dark, editorial-style digital storefront and service status site. The current product categories are **R6**, **Rust**, and **HWID**. Visitors can browse categories and listings, see live service availability, join the Zvro Discord, and start checkout for configured products. Discord OAuth provides customer sign-in and checks a configured Discord guild role for access to the private dev/admin page.
+Zvro Services is a dark, editorial-style digital storefront and service status site. The current product categories are **R6**, **Rust**, and **HWID**. Visitors can browse categories and listings, see live service availability, join the Zvro Discord, and start checkout for configured products. Customers sign in with Discord or with a code sent by email. Discord OAuth also checks a configured Discord guild role for access to the private dev/admin page.
 
 The site is built as static HTML/CSS/JavaScript plus Cloudflare Pages Functions. Product, category, account, order, and status data are backed by Cloudflare D1; uploaded artwork is held in a private R2 bucket. Payment checkout is integrated with Stripe when its secrets and webhook are configured.
 
@@ -87,7 +87,7 @@ Service states are `operational`, `updating`, `down`, `maintenance`, and `limite
 
 File: `public/account.html`
 
-Shows the current Discord-authenticated user using `/api/auth/me`, their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders.
+Shows the signed-in customer using `/api/auth/me`, their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders. Signed-out visitors get the sign-in choices here (`assets/js/sign-in.js`).
 
 ### `/product.html?slug=<product slug>` — product page
 
@@ -99,7 +99,7 @@ Every product card links here. The page shows the artwork, full description (lin
 
 Files: `public/cart.html`, `public/assets/js/cart-page.js`, `public/assets/js/cart.js`
 
-The header’s cart button and every `data-cart-add` button open a small panel (`assets/js/cart-panel.js`) with the items, total and checkout. `cart-view.js` holds what the panel and this page share. The cart is kept in the browser as product ids and quantities only. Titles and prices come from `/api/catalog`, and the server prices the order again at checkout. Checking out needs a Discord sign-in, because keys and downloads are delivered to the customer’s account.
+The header’s cart button and every `data-cart-add` button open a small panel (`assets/js/cart-panel.js`) with the items, total and checkout. `cart-view.js` holds what the panel and this page share. The cart is kept in the browser as product ids and quantities only. Titles and prices come from `/api/catalog`, and the server prices the order again at checkout. Checking out needs a sign-in, because keys and downloads are delivered to the customer’s account.
 
 ### `/admin/` — private dev/admin workspace
 
@@ -111,7 +111,7 @@ This page is referred to in the product as the **Dev page**. It is protected by 
 2. **Products** — create, edit, delete, assign category, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
 3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts and deletes incident updates.
 4. **Automatic delivery** — per product: a download link and a stock of keys, one given out per unit sold.
-5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message again.
+5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
 
@@ -129,7 +129,7 @@ The header and footer are written once, in `public/partials/`. `vite.config.js` 
 - Store and Status links. Categories are reached from the home page and the footer.
 - A cart button, which opens a small cart panel.
 - The Discord icon button to the invite.
-- A sign-in link to `/api/auth/discord/start`, which changes to an account or Dev page link when `/api/auth/me` returns a user.
+- A sign-in link to `/api/auth/discord/start`, or to the account page when email sign-in is on. It changes to an account or Dev page link when `/api/auth/me` returns a user.
 
 Below 680px the links move into a menu, run by `public/assets/js/shell.js`. The footer links to the categories, status, and Discord.
 
@@ -158,6 +158,7 @@ public/
   assets/js/storefront.js       Catalog hydration, sign-in navigation, checkout interaction
   assets/js/status.js           Public status rendering
   assets/js/account.js          Account fetch/render/logout
+  assets/js/sign-in.js          Discord and email sign-in choices
   assets/js/admin.js            Dev-page state, forms, uploads, status and orders
   assets/img/zv-logo.png        Brand mark
   assets/img/discord-symbol.svg Discord navigation symbol
@@ -168,6 +169,9 @@ functions/
   api/status.js                 Public status endpoint
   api/auth/discord/start.js     OAuth start
   api/auth/discord/callback.js  OAuth callback and role check
+  _email.js                     Sends codes and orders through Resend
+  api/auth/email/start.js       Sends a sign-in code, with limits
+  api/auth/email/verify.js      Checks the code and signs in
   api/auth/me.js                Current user/session endpoint
   api/auth/logout.js            Session deletion
   api/admin/catalog.js          Admin category/product CRUD
@@ -206,6 +210,8 @@ vite.config.js                  Multi-page Vite build input/output
 
 `migrations/0004_home_hero.sql` adds `home_hero`, one optional row with the home page's top section as edited on the Dev page. With no row, the text and artwork in `public/index.html` are shown. `functions/index.js` puts the saved version into the page on the server, and `functions/api/admin/home.js` (GET, POST, DELETE, admins only) reads, saves and resets it. The editor is `public/assets/js/admin-home.js`; it repeats the original text, so change it together with `index.html`.
 
+`migrations/0005_email_sign_in.sql` adds `users.email` and `email_codes`. See Email login below.
+
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
 The migration seeds R6/Rust/HWID and three `unknown` status components. Existing production data is in Cloudflare D1, not in static HTML. The HTML fallback is not the source of truth once the APIs are connected.
@@ -218,11 +224,22 @@ The admin artwork control accepts PNG, JPEG, and WebP. It also advertises PSD in
 
 OAuth begins at `/api/auth/discord/start` and returns to `/api/auth/discord/callback`. The callback requests Discord `identify` and `guilds.members.read`, fetches the user and guild membership, then sets `users.is_admin` based on the configured admin role or optional ID allowlist. Sessions are stored as SHA-256 token hashes in D1 and sent using a secure, HttpOnly, SameSite=Lax cookie. Admin APIs use the shared `requireAdmin` check. The frontend hiding/showing a link is not an authorization boundary; server-side checks are required for all admin routes.
 
+### Email login
+
+Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/auth/email/start` sends a 6-digit code through Resend, and `/api/auth/email/verify` signs the customer in and creates the account the first time.
+
+- An email account's `users.discord_id` is `email:<uuid>`, so sessions and orders work the same way for both kinds. `users.email` is set only on email accounts, and the table refuses an email account that is an admin.
+- Discord and email accounts are never merged, even if the addresses look the same.
+- A code works once, for 10 minutes, only in the browser that asked for it, with 5 tries. The database keeps only hashes of it.
+- Limits: one code each 30 seconds, 5 an hour and 10 a day per address; 8 an hour and 20 a day per network; `EMAIL_DAILY_CODES` (80) a day in total, so that some of Resend's free 100 a day are left for orders. Raise it in `wrangler.toml` after upgrading Resend. `email_codes` holds addresses and network addresses for these limits, and rows older than a day are deleted when the next code is sent.
+- Email sessions last 7 days. Discord sessions keep `ADMIN_SESSION_TTL_SECONDS`.
+- Delivered orders are also emailed to the account's address, never to one typed at checkout. `order_items.discord_state` records that email too.
+
 ### Checkout and webhook
 
 A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
 
-When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message; if that fails, the Dev page shows it and the profile still has everything.
+When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, a Discord customer also gets a direct message, and an email customer gets an email if `RESEND_API_KEY` is set. If that fails, the Dev page shows it and the profile still has everything.
 
 The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
 
@@ -234,6 +251,8 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/status` | GET | Public components, incidents, overall state/update information |
 | `/api/auth/discord/start` | GET | Begins Discord OAuth |
 | `/api/auth/discord/callback` | GET | Handles Discord callback, membership/admin check, creates session |
+| `/api/auth/email/start` | POST | Sends a sign-in code by email |
+| `/api/auth/email/verify` | POST | Checks the code, creates session |
 | `/api/auth/me` | GET | Returns current user/admin state |
 | `/api/auth/logout` | POST | Deletes the current session |
 | `/api/admin/catalog` | GET | Admin catalog and user context |
@@ -243,7 +262,7 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/admin/status` | POST | Save status components or create incident |
 | `/api/admin/status` | DELETE | Delete incident |
 | `/api/admin/orders` | GET | Recent orders for admin |
-| `/api/admin/orders` | POST | Deliver by hand, deliver from stock, or resend the Discord message |
+| `/api/admin/orders` | POST | Deliver by hand, deliver from stock, or resend the Discord message or email |
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
 | `/api/orders` | GET | The signed-in customer’s own orders |
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
@@ -272,6 +291,7 @@ Required private Cloudflare Pages secrets include:
 - `STRIPE_SECRET_KEY` (if live/test checkout is being used)
 - `STRIPE_WEBHOOK_SECRET` (if Stripe webhook verification is being used)
 - `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages)
+- `RESEND_API_KEY` (optional: a Resend key with Sending access for `mail.zvroservices.ink`. Turns on email login and order emails)
 
 `DISCORD_CLIENT_ID` is currently declared as a non-secret `[vars]` value in `wrangler.toml`; keep the deployed value aligned if it changes. Some dashboard configurations may manage variables through Wrangler instead; check the actual project settings before trying to add a duplicate dashboard variable. Never put secret values into this README, GitHub, client JS, or screenshots.
 
@@ -341,6 +361,7 @@ When asked to modify this project:
 - Checkout requires Stripe secrets and a configured webhook. A visible checkout action alone does not mean payment processing has been fully configured.
 - The PSD flow generates a flattened preview and stores the source; it is not a browser-based PSD layer editor.
 - Refunds made in Stripe do not update an order yet, and stopping a refunded customer’s key is up to the service that issued it.
+- Bounced emails are not reported back to the site; look in the Resend dashboard.
 - Discord only lets the bot message customers who share a server with it and accept direct messages.
 - Cloudflare bindings/secrets are environment configuration, not all stored in Git. Local and production environments may have different D1 databases and secrets.
 
