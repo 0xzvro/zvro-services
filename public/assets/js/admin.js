@@ -1,3 +1,4 @@
+import { createBalancePanel } from "./admin-balances.js";
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
 import { compress, isHeavy, readPicture } from "./admin-pictures.js";
@@ -259,7 +260,8 @@ function renderIncidents() {
   }
   if (!state.incidents.length) list.append(empty("No incident updates."));
 }
-const orderPanels = createOrderPanels({ el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction });
+const balancePanel = createBalancePanel({ el, button, empty, money, request, post, show, notice, setCount, confirmAction });
+const orderPanels = createOrderPanels({ balanceChanged: balancePanel.refresh, el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction });
 
 /* Overview: what stops the store from selling or delivering, most important first */
 
@@ -381,7 +383,7 @@ async function saveCatalogForm(kind, form) {
 }
 
 async function refresh() {
-  const [catalog, status] = await Promise.all([request("/api/admin/catalog"), request("/api/admin/status"), orderPanels.refresh()]);
+  const [catalog, status] = await Promise.all([request("/api/admin/catalog"), request("/api/admin/status"), orderPanels.refresh(), balancePanel.refresh()]);
   state.categories = catalog.categories; state.products = catalog.products; state.incidents = status.incidents;
   // Saving something else must not throw away service edits that are still being typed.
   if (!statusDirty) state.components = status.components;

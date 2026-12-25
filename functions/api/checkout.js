@@ -1,6 +1,7 @@
 import { LICENSES, withLicense } from "../../public/assets/js/licenses.js";
+import { payFromBalance } from "../_balance.js";
 import { coinsOnSale } from "../_chains.js";
-import { MAX_OPEN, openCount, startPayment, unitsFor } from "../_crypto.js";
+import { deliver, startCryptoOrder } from "../_crypto.js";
 import { keygenProblem } from "../_keygen.js";
 import { canBuy, cardReady, error, getUser, json, nowIso, sameOrigin, siteUrl, text } from "../_shared.js";
 
@@ -36,35 +37,52 @@ function orderStatements(env, { orderId, user, lines, total, currency, reference
   ];
 }
 
-async function cryptoCheckout(env, order) {
-  const { orderId, user, total, currency, coin } = order;
-  if (currency !== "usd") return error("Only products priced in US dollars can be paid for with crypto.", 409);
-  if ((await openCount(env, user.id)) >= MAX_OPEN) {
-    return error("You have several crypto orders waiting for payment. Pay one from your profile, or try again later.", 429);
+/** Pays for the order from the customer's balance and delivers it at once. */
+async function balanceCheckout(env, request, waitUntil, order) {
+  const { orderId, user, total, currency, expected } = order;
+  if (currency !== "usd") return error("Only products priced in US dollars can be paid for from your balance.", 409);
+  // The money leaves right away, so the total has to be the one the customer was looking at.
+  if (total !== expected) return error("A price in your cart has changed. Reload the page to see the new total.", 409);
+  try {
+    if (!(await payFromBalance(env, orderId, orderStatements(env, order)))) return error("Your balance is too low for this order. Add money on your account page.", 409);
+  } catch (cause) {
+    // The same try arrived twice at the same moment, and the other one paid.
+    const paid = await balanceOrder(env, order.reference);
+    if (paid) return json(paid);
+    throw cause;
   }
-  let units;
-  try { units = await unitsFor(coin, total); } catch { return error("The current crypto price could not be loaded. Please try again in a minute.", 502); }
-  await env.DB.batch(orderStatements(env, { ...order, reference: `crypto:${orderId}` }));
-  if (!(await startPayment(env, orderId, coin, units))) {
-    await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE id = ?").bind(nowIso(), orderId).run();
-    return error("Too many people are paying this way right now. Try another coin.", 409);
-  }
-  return json({ url: `/checkout/crypto?order=${orderId}` });
+  // The order is paid now. If delivery fails here, it stays on the Dev page as an order to deliver.
+  try { await deliver(env, request, waitUntil, orderId); } catch (cause) { console.error("Delivery failed:", cause.message); }
+  return json({ url: paidUrl(orderId), paid: true });
 }
 
-export async function onRequestPost({ request, env }) {
+const paidUrl = (orderId) => `/account?paid=${orderId}#account-orders`;
+async function balanceOrder(env, reference) {
+  const order = await env.DB.prepare("SELECT id FROM orders WHERE stripe_session_id = ?").bind(reference).first();
+  return order && { url: paidUrl(order.id), paid: true };
+}
+
+/** { items } pays by card. With coin it is paid in crypto. With { balance: true, totalCents, attempt } it is paid from the balance. */
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!(await sameOrigin(request))) return error("Request origin was rejected.", 403);
   if (!env.DB) return error("Checkout is not connected yet. Please try again later.", 503);
   let body;
   try { body = await request.json(); } catch { return error("Your cart could not be read. Please try again."); }
   const coin = text(body?.coin, 10);
-  if (coin ? !coinsOnSale(env).includes(coin) : !cardReady(env)) return error("This way to pay is not available right now. Please choose another.", 503);
+  const fromBalance = body?.balance === true;
+  if (!fromBalance && (coin ? !coinsOnSale(env).includes(coin) : !cardReady(env))) return error("This way to pay is not available right now. Please choose another.", 503);
   const items = readItems(body);
   if (!items) return error("Choose valid products and quantities.");
 
   // Keys and downloads are delivered to the customer's profile, so an order always needs an account.
   const user = await getUser(request, env);
   if (!user) return error("Sign in to check out.", 401);
+  // The page sends the same attempt again when an answer got lost, so that try can't pay twice.
+  const attempt = text(body.attempt, 80);
+  if (fromBalance && !/^[\da-f-]{36}$/i.test(attempt)) return error("Reload the page and try again.");
+  const reference = `balance:${user.id}:${attempt}`;
+  const earlier = fromBalance && (await balanceOrder(env, reference));
+  if (earlier) return json(earlier);
 
   // One row for each cart line, with the price and stock of the length that was chosen.
   const found = await env.DB.prepare(
@@ -109,7 +127,14 @@ export async function onRequestPost({ request, env }) {
 
   const orderId = crypto.randomUUID();
   const total = lines.reduce((sum, line) => sum + line.price_cents * line.quantity, 0);
-  if (coin) return cryptoCheckout(env, { orderId, user, lines, total, currency, coin });
+  if (fromBalance) return balanceCheckout(env, request, waitUntil, { orderId, user, lines, total, currency, reference, expected: body.totalCents });
+  if (coin) {
+    if (currency !== "usd") return error("Only products priced in US dollars can be paid for with crypto.", 409);
+    return startCryptoOrder(env, {
+      orderId, userId: user.id, coin, cents: total,
+      statements: orderStatements(env, { orderId, user, lines, total, currency, reference: `crypto:${orderId}` }),
+    });
+  }
   const base = siteUrl(env, request);
   const payload = new URLSearchParams({
     mode: "payment",

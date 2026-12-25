@@ -76,7 +76,7 @@ function orderCard(order) {
   const state = el("span", "order-state", label);
   state.dataset.state = tone;
   const head = el("header", "order-head",
-    el("div", "", el("h3", "", day(order.createdAt)), el("p", "order-number", `Order ${order.id.slice(0, 8)}`)),
+    el("div", "", el("h3", "", day(order.createdAt)), el("p", "order-number", `Order ${order.id.slice(0, 8)}`), ...(order.fromBalance ? [el("p", "order-paid-with", order.state === "refunded" ? "Refunded to your balance" : "Paid from your balance")] : [])),
     state, el("strong", "order-total", money(order.amountCents, order.currency)));
   const items = el("ul", "order-items", ...order.items.map((item) => el("li", "",
     el("p", "order-item-title", el("strong", "", item.title), item.quantity > 1 ? ` × ${item.quantity}` : ""),

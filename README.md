@@ -91,7 +91,7 @@ Service states are `operational`, `updating`, `down`, `maintenance`, and `limite
 
 File: `public/account.html`
 
-Shows the signed-in customer using `/api/auth/me`, their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders. Signed-out visitors get the sign-in choices here (`assets/js/sign-in.js`).
+Shows the signed-in customer using `/api/auth/me`, their store balance using `/api/balance` (`assets/js/balance.js`), their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders. Signed-out visitors get the sign-in choices here (`assets/js/sign-in.js`).
 
 ### `/product?slug=<product slug>` — product page
 
@@ -109,13 +109,14 @@ The header’s cart button and every `data-cart-add` button open a small panel (
 
 File: `public/admin/index.html`
 
-This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It opens with an overview: what stops the store from selling or delivering, and the last 30 days of sales. Below it are five management areas:
+This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It opens with an overview: what stops the store from selling or delivering, and the last 30 days of sales. Below it are six management areas:
 
 1. **Categories** — create, edit, delete, sort, show/hide; fields include title, slug, description, image, order, visibility.
 2. **Products** — create, edit, delete, assign category, change the price and status in the list, set title/slug/description/USD price/order/visibility, upload artwork, show/hide, and give a price to each license length.
 3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts, updates and deletes incidents.
 4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys for each license length, one given out per unit sold.
-5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again, search every order, and mark one as refunded, which takes its key and download off the customer’s account. It moves no money.
+5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again, search every order, and mark one as refunded, which takes its key and download off the customer’s account. It sends no money, but an order paid from a store balance gets its money back there.
+6. **Balances** — what customers have on their store balance, with every change. An admin can add or take money, with a note that the customer sees.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
 
@@ -225,6 +226,8 @@ vite.config.js                  Multi-page Vite build input/output
 
 `migrations/0010_keygen.sql` adds `product_delivery.key_source`, `keygen_products`, `keygen_policies` and `keygen_keys`. See Keygen below.
 
+`migrations/0011_store_balance.sql` adds `balance_entries` and `orders.kind`. See Store balance below.
+
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
 The migration seeds R6/Rust/HWID and three `unknown` status components. Existing production data is in Cloudflare D1, not in static HTML. The HTML fallback is not the source of truth once the APIs are connected.
@@ -311,6 +314,18 @@ Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (
 - The Orders panel on the Dev page lists money that matched no order, and has "Mark as paid" for crypto orders.
 - `migrations/0008_crypto_payments.sql` adds `crypto_payments` (what each order asks for), `crypto_transactions` (what arrived), and `crypto_checks`.
 
+### Store balance
+
+Customers can add $5 to $500 to a balance with crypto and pay for whole orders from it. It is store credit: it can't be cashed out or sent to someone else. The code is `functions/_balance.js`, which also holds those limits.
+
+- The balance is never stored as a number. It is the sum of the account's rows in `balance_entries` (migration 0011), in US cents. Never edit or delete a row; add one that corrects it.
+- A top-up is a row in `orders` with `kind = 'topup'` and no `order_items`, so it uses the same crypto payments, unmatched list and "Mark as paid" as a purchase. It points at a hidden product and category, both `store-balance`, which the Dev page leaves out. Don't delete them.
+- The money is added in the same transaction that marks the top-up as paid, and a unique index allows one top-up row for each order. The customer gets the dollar amount they chose, whatever the coin does later.
+- `POST /api/checkout` with `balance: true` saves the order, takes the money and marks it as paid in one transaction, or does nothing. The check that there is enough money is part of the statement that takes it, so the balance can't go below zero. The page sends `totalCents`, so a changed price is refused, and `attempt`, so trying again after a lost answer can't pay twice.
+- Marking an order as refunded puts its money back on the balance if it was paid from there. Refunding a top-up takes the money off, and is refused if it was already spent; send the crypto back by hand.
+- Linking or removing a way to sign in moves the balance with the orders.
+- Sales on the Dev page count a purchase from a balance, not the top-up, so nothing is counted twice.
+
 ## 8. API route reference
 
 | Route | Method | Purpose |
@@ -336,10 +351,13 @@ Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (
 | `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
 | `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
 | `/api/orders` | GET | The signed-in customer’s own orders |
+| `/api/balance` | GET | The signed-in customer’s balance, its history and open top-ups |
+| `/api/balance` | POST | Start adding money with a crypto payment |
+| `/api/admin/balances` | GET, POST | Customers’ balances and history; add or take money |
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |
 | `/api/media/:key` | GET | Serve public preview image |
-| `/api/checkout` | POST | Create an order from the cart, with a Stripe Checkout Session or a crypto payment |
+| `/api/checkout` | POST | Create an order from the cart, with a Stripe Checkout Session or a crypto payment, or paid from the balance |
 | `/api/checkout` | GET | Payment and delivery state of the customer’s own checkout |
 | `/api/crypto/:order` | GET | What to send for the customer’s own crypto order, and whether it has arrived |
 | `/api/stripe/webhook` | POST | Verify Stripe signature and update order state |

@@ -1,4 +1,5 @@
 import { LICENSES } from "../../../public/assets/js/licenses.js";
+import { BALANCE_PRODUCT } from "../../_balance.js";
 import { keygenProblem, keygenReady, prepareProduct } from "../../_keygen.js";
 import { deliverWaiting, messageCustomer } from "../../_delivery.js";
 import { bool, error, json, licensePrices, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
@@ -21,8 +22,8 @@ async function setups(env, productId = "") {
               CASE WHEN product_delivery.file_key IS NULL THEN '' ELSE product_delivery.file_name END AS fileName,
               COALESCE(product_delivery.file_size, 0) AS fileSize
          FROM products LEFT JOIN product_delivery ON product_delivery.product_id = products.id
-        WHERE ?1 = '' OR products.id = ?1 ORDER BY products.sort_order, products.title`
-    ).bind(productId).all(),
+        WHERE products.id <> ?2 AND (?1 = '' OR products.id = ?1) ORDER BY products.sort_order, products.title`
+    ).bind(productId, BALANCE_PRODUCT).all(),
     env.DB.prepare(
       `SELECT product_id, license, SUM(order_item_id IS NULL) AS free, SUM(order_item_id IS NOT NULL) AS used
          FROM product_keys WHERE ?1 = '' OR product_id = ?1 GROUP BY product_id, license`
