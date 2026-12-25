@@ -1,0 +1,140 @@
+import { nowIso, siteUrl } from "./_shared.js";
+
+const DISCORD_API = "https://discord.com/api/v10";
+const FREE_KEYS = "SELECT COUNT(*) FROM product_keys WHERE product_id = ?2 AND order_item_id IS NULL";
+const IS_PAID = "(SELECT orders.state FROM orders JOIN order_items ON order_items.order_id = orders.id WHERE order_items.id = ?1) = 'paid'";
+
+/**
+ * Delivers one line of a paid order from the product's key stock and download link.
+ * Safe to run twice or at the same time: both statements run in one transaction, a line
+ * gets all of its keys or none, and a line that already has keys gets no more.
+ */
+function deliveryStatements(env, item, timestamp) {
+  return [
+    env.DB.prepare(
+      `UPDATE product_keys SET order_item_id = ?1, assigned_at = ?4
+        WHERE id IN (SELECT id FROM product_keys WHERE product_id = ?2 AND order_item_id IS NULL ORDER BY id LIMIT ?3)
+          AND EXISTS (SELECT 1 FROM product_delivery WHERE product_id = ?2 AND uses_keys = 1)
+          AND NOT EXISTS (SELECT 1 FROM product_keys WHERE order_item_id = ?1)
+          AND EXISTS (SELECT 1 FROM order_items WHERE id = ?1 AND delivered_at IS NULL)
+          AND ${IS_PAID}
+          AND (${FREE_KEYS}) >= ?3`
+    ).bind(item.id, item.product_id, item.quantity, timestamp),
+    env.DB.prepare(
+      `UPDATE order_items SET
+          delivered_at = CASE WHEN uses.keys = 0 OR uses.held >= quantity THEN ?2 END,
+          awaiting_stock = CASE WHEN uses.keys = 0 OR uses.held >= quantity THEN 0 ELSE 1 END
+         FROM (SELECT product_delivery.uses_keys AS keys,
+                      (SELECT COUNT(*) FROM product_keys WHERE order_item_id = ?1) AS held
+                 FROM product_delivery WHERE product_id = ?3) AS uses
+        WHERE id = ?1 AND delivered_at IS NULL AND ${IS_PAID}`
+    ).bind(item.id, timestamp, item.product_id),
+  ];
+}
+
+// Only products with a key or a link set up are delivered automatically.
+const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.quantity
+  FROM order_items
+  JOIN orders ON orders.id = order_items.order_id
+  JOIN product_delivery ON product_delivery.product_id = order_items.product_id
+ WHERE orders.state = 'paid' AND order_items.delivered_at IS NULL
+   AND (product_delivery.uses_keys = 1 OR product_delivery.download_url <> '')`;
+
+async function deliverItems(env, items) {
+  const timestamp = nowIso();
+  if (items.length) await env.DB.batch(items.flatMap((item) => deliveryStatements(env, item, timestamp)));
+}
+
+export async function deliverOrder(env, orderId) {
+  const items = await env.DB.prepare(`${DELIVERABLE} AND order_items.order_id = ? ORDER BY order_items.position`).bind(orderId).all();
+  await deliverItems(env, items.results);
+}
+
+export async function deliverItem(env, itemId) {
+  const items = await env.DB.prepare(`${DELIVERABLE} AND order_items.id = ?`).bind(itemId).all();
+  await deliverItems(env, items.results);
+}
+
+/** Gives new stock to paid orders that ran out of keys, oldest first. Returns the ids of the orders it tried. */
+export async function deliverWaiting(env, productId) {
+  const items = await env.DB.prepare(
+    `${DELIVERABLE} AND order_items.product_id = ? AND order_items.awaiting_stock = 1 ORDER BY orders.created_at LIMIT 25`
+  ).bind(productId).all();
+  await deliverItems(env, items.results);
+  return [...new Set(items.results.map((item) => item.order_id))];
+}
+
+/** Adds the keys and the current download link to delivered lines. Every other line gets none. */
+export async function withDelivery(env, items) {
+  const ids = JSON.stringify(items.map((item) => item.id));
+  const [keys, links] = await env.DB.batch([
+    env.DB.prepare("SELECT order_item_id, key_value FROM product_keys WHERE order_item_id IN (SELECT value FROM json_each(?)) ORDER BY id").bind(ids),
+    env.DB.prepare(
+      `SELECT order_items.id, product_delivery.download_url FROM order_items
+         JOIN product_delivery ON product_delivery.product_id = order_items.product_id
+        WHERE order_items.id IN (SELECT value FROM json_each(?))`
+    ).bind(ids),
+  ]);
+  return items.map((item) => ({
+    ...item,
+    keys: item.delivered_at ? keys.results.filter((key) => key.order_item_id === item.id).map((key) => key.key_value) : [],
+    downloadUrl: (item.delivered_at && links.results.find((link) => link.id === item.id)?.download_url) || "",
+  }));
+}
+
+function messageFor(items, profileUrl) {
+  const blocks = items.map((item) => [
+    `**${item.title}**`,
+    ...item.keys.map((key) => `Key: ||\`${key.replaceAll("`", "'")}\`||`),
+    item.keys.some((key) => key.includes("`")) ? "Copy the exact key from your profile." : "",
+    item.downloadUrl ? `Download: ${item.downloadUrl}` : "",
+    item.delivery_details,
+  ].filter(Boolean).join("\n"));
+  const ending = `Your orders are always on your profile: ${profileUrl}`;
+  const full = ["Your Zvro Services order is ready.", ...blocks, ending].join("\n\n");
+  // Discord rejects messages over 2,000 characters.
+  return full.length <= 2000 ? full : `Your Zvro Services order is ready.\n\n${ending}`;
+}
+
+async function discord(env, path, body) {
+  const response = await fetch(`${DISCORD_API}${path}`, {
+    method: "POST",
+    headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`Discord answered ${response.status}`);
+  return response.json();
+}
+
+/**
+ * Sends the customer their delivered lines as one Discord message. It is an extra copy: the
+ * profile already has everything, so a failure is recorded for the Dev page and changes nothing else.
+ * Does nothing until the DISCORD_BOT_TOKEN secret is set.
+ */
+export async function messageCustomer(env, request, orderId, { again = false } = {}) {
+  if (!env.DISCORD_BOT_TOKEN) return "off";
+  const order = await env.DB.prepare("SELECT discord_id FROM orders WHERE id = ? AND state = 'paid'").bind(orderId).first();
+  if (!order?.discord_id) return "off";
+  // Claiming the lines first means two runs at once cannot both send the message.
+  const claimed = await env.DB.prepare(
+    `UPDATE order_items SET discord_state = 'sending'
+      WHERE order_id = ? AND delivered_at IS NOT NULL ${again ? "" : "AND discord_state = ''"}
+      RETURNING id, title, delivery_details, delivered_at`
+  ).bind(orderId).all();
+  if (!claimed.results.length) return "off";
+  let outcome = "sent";
+  try {
+    const items = await withDelivery(env, claimed.results);
+    const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
+    await discord(env, `/channels/${channel.id}/messages`, {
+      content: messageFor(items, `${siteUrl(env, request)}/account.html`),
+      allowed_mentions: { parse: [] },
+    });
+  } catch {
+    outcome = "failed";
+  }
+  await env.DB.prepare("UPDATE order_items SET discord_state = ? WHERE id IN (SELECT value FROM json_each(?))")
+    .bind(outcome, JSON.stringify(claimed.results.map((item) => item.id))).run();
+  return outcome;
+}

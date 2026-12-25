@@ -1,3 +1,4 @@
+import { deliverOrder, messageCustomer } from "../../_delivery.js";
 import { error, json, nowIso } from "../../_shared.js";
 
 function hex(bytes) {
@@ -21,7 +22,7 @@ async function validStripeSignature(raw, header, secret) {
   return signatures.some((signature) => constantTimeEqual(signature, expected));
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.DB || !env.STRIPE_WEBHOOK_SECRET) return error("Payment webhook is not configured.", 503);
   const raw = await request.text();
   if (!(await validStripeSignature(raw, request.headers.get("Stripe-Signature"), env.STRIPE_WEBHOOK_SECRET))) {
@@ -33,13 +34,26 @@ export async function onRequestPost({ request, env }) {
   const sessionId = String(session?.id || "");
   if (!sessionId) return json({ received: true });
   const timestamp = nowIso();
+  const orderId = String(session.client_reference_id || "");
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+    // Some payment methods finish checkout first and pay days later. Those stay pending until the money arrives.
+    const state = session.payment_status === "unpaid" ? "pending" : "paid";
     await env.DB.prepare(
-      `UPDATE orders SET state = 'paid', payment_intent_id = ?, customer_email = ?, updated_at = ? WHERE stripe_session_id = ?`
-    ).bind(String(session.payment_intent || ""), String(session.customer_details?.email || ""), timestamp, sessionId).run();
+      `UPDATE orders SET state = ?, payment_intent_id = ?, customer_email = ?, updated_at = ?
+        WHERE (stripe_session_id = ? OR id = ?) AND state IN ('pending', 'failed')`
+    ).bind(state, String(session.payment_intent || ""), String(session.customer_details?.email || ""), timestamp, sessionId, orderId).run();
+    // Stripe repeats an event until it gets a success answer. If delivery throws, the next try
+    // finishes it, and an order that was already delivered is left alone.
+    const order = await env.DB.prepare("SELECT id FROM orders WHERE (stripe_session_id = ? OR id = ?) AND state = 'paid'")
+      .bind(sessionId, orderId).first();
+    if (order) {
+      await deliverOrder(env, order.id);
+      waitUntil(messageCustomer(env, request, order.id));
+    }
   } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
-    await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE stripe_session_id = ?")
-      .bind(timestamp, sessionId).run();
+    // Events can arrive late or out of order, so a paid order is never moved back.
+    await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE (stripe_session_id = ? OR id = ?) AND state = 'pending'")
+      .bind(timestamp, sessionId, orderId).run();
   }
   return json({ received: true });
 }

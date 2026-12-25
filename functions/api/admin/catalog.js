@@ -1,4 +1,4 @@
-import { bool, categoryView, error, json, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, text } from "../../_shared.js";
+import { bool, categoryView, error, json, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, STATUSES, text } from "../../_shared.js";
 
 export async function onRequestGet({ request, env }) {
   const auth = await requireAdmin(request, env);
@@ -63,6 +63,8 @@ export async function onRequestPost({ request, env }) {
       if (!title || !slug || !categoryId) return error("Product title, slug, and category are required.");
       if (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 99999999) return error("Enter a valid price in cents.");
       if (!/^[a-z]{3}$/.test(currency)) return error("Currency must be a three-letter code.");
+      const status = text(body.status || "operational", 20);
+      if (!STATUSES.includes(status)) return error("Choose a valid product status.");
       const category = await env.DB.prepare("SELECT id FROM categories WHERE id = ?").bind(categoryId).first();
       if (!category) return error("Choose an existing category.");
       const id = text(body.id, 80) || crypto.randomUUID();
@@ -71,19 +73,20 @@ export async function onRequestPost({ request, env }) {
         description: text(body.description, 2000),
         priceCents,
         currency,
+        status,
         imageKey: text(body.imageKey, 180) || null,
         sourceKey: text(body.sourceKey, 180) || null,
         active: bool(body.active) ? 1 : 0,
         sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.max(0, Math.min(9999, Number(body.sortOrder))) : 0,
       };
       await env.DB.prepare(
-        `INSERT INTO products (id, category_id, slug, title, description, price_cents, currency, image_key, source_key, is_active, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO products (id, category_id, slug, title, description, price_cents, currency, status, image_key, source_key, is_active, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, slug = excluded.slug, title = excluded.title,
-           description = excluded.description, price_cents = excluded.price_cents, currency = excluded.currency,
+           description = excluded.description, price_cents = excluded.price_cents, currency = excluded.currency, status = excluded.status,
            image_key = excluded.image_key, source_key = excluded.source_key, is_active = excluded.is_active,
            sort_order = excluded.sort_order, updated_at = excluded.updated_at`
-      ).bind(record.id, record.categoryId, record.slug, record.title, record.description, record.priceCents, record.currency,
+      ).bind(record.id, record.categoryId, record.slug, record.title, record.description, record.priceCents, record.currency, record.status,
         record.imageKey, record.sourceKey, record.active, record.sortOrder, timestamp, timestamp).run();
       return json({ ok: true, id, imageUrl: record.imageKey ? mediaUrl(record.imageKey) : "" });
     }
@@ -109,6 +112,11 @@ export async function onRequestDelete({ request, env }) {
     return json({ ok: true });
   }
   if (body.kind === "product") {
+    // Orders keep a link to the product, and through it to the keys customers were given.
+    const sold = await env.DB.prepare(
+      "SELECT EXISTS (SELECT 1 FROM orders WHERE product_id = ?1) OR EXISTS (SELECT 1 FROM order_items WHERE product_id = ?1) AS sold"
+    ).bind(id).first();
+    if (sold?.sold) return error("This product has orders, so it can’t be deleted. Edit it and turn off “Show in store” instead.", 409);
     await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
     return json({ ok: true });
   }

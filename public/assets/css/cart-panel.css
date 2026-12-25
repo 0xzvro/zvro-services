@@ -1,0 +1,42 @@
+/* The small cart that opens from the header, on every page. The full cart page is in orders.css. */
+.cart-panel {
+  position: fixed; inset: calc(var(--header-height) + var(--space-2)) var(--space-3) auto;
+  width: auto; max-width: none; max-height: calc(100dvh - var(--header-height) - var(--space-5));
+  overflow-y: auto; overscroll-behavior: contain;
+  border: 0; border-radius: var(--radius-lg);
+  background: var(--color-surface-2); color: var(--color-text); box-shadow: var(--shadow-lg);
+}
+.cart-panel[open] { animation: cart-panel-in var(--duration-base) var(--ease-out); }
+.cart-panel::backdrop { background: rgba(0, 0, 0, .55); }
+@keyframes cart-panel-in { from { opacity: 0; transform: translateY(-8px); } }
+.cart-panel-inner { padding: var(--space-4) var(--space-5) var(--space-5); }
+.cart-panel header { display: flex; align-items: center; justify-content: space-between; }
+.cart-panel h2 { font-size: var(--text-lg); }
+.cart-panel h3 { font-size: var(--text-md); overflow-wrap: anywhere; }
+.cart-panel p { color: var(--color-text-soft); font-size: var(--text-sm); }
+.cart-panel-close { width: var(--control-height); height: var(--control-height); margin-right: calc(-1 * var(--space-3)); border-radius: var(--radius-full); font-size: var(--text-xl); line-height: 1; }
+.cart-panel-close:hover { background: var(--color-fill); }
+.cart-panel-message:not(:empty) { margin-bottom: var(--space-2); }
+.cart-panel .button { width: 100%; }
+.cart-panel-empty { margin-bottom: var(--space-4); }
+.cart-panel-empty ~ .button + .button { margin-top: var(--space-2); }
+
+.cart-panel-line { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: var(--space-3); padding-block: var(--space-3); border-top: var(--border); }
+.cart-panel-line .cart-line-art { width: 4rem; height: 3rem; border-radius: var(--radius-sm); background: var(--color-surface-3); object-fit: cover; }
+.cart-panel-line > strong, .cart-panel-total strong { font-family: var(--font-mono); font-weight: var(--weight-bold); }
+.cart-panel-foot { display: grid; gap: var(--space-2); padding-top: var(--space-4); border-top: var(--border); }
+.cart-panel-total { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-2); }
+.cart-panel-total strong { color: var(--color-text); font-size: var(--text-xl); }
+.cart-panel-loading { display: grid; gap: var(--space-3); }
+.cart-panel-loading .skeleton { height: 3.5rem; }
+
+/* Also used on the cart page */
+.cart-line-title:hover { text-decoration: underline; text-underline-offset: .2em; }
+.cart-remove { min-height: var(--control-height); color: var(--color-text-soft); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: .3em; }
+.cart-remove:hover { color: var(--color-text); }
+.cart-panel .cart-line-problem, .service-page .cart-line-problem, .cart-panel .cart-error, .service-page .cart-error { color: var(--color-danger); }
+.cart-error:empty { display: none; }
+
+@media (min-width: 560px) {
+  .cart-panel { left: auto; right: max(var(--gutter), (100vw - var(--container)) / 2); width: 25rem; }
+}
