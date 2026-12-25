@@ -70,6 +70,7 @@ export default defineConfig({
         rust: resolve("public/categories/rust.html"),
         hwid: resolve("public/categories/hwid.html"),
         admin: resolve("public/admin/index.html"),
+        checkoutCrypto: resolve("public/checkout/crypto.html"),
         checkoutSuccess: resolve("public/checkout/success.html"),
       },
     },

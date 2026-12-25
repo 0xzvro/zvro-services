@@ -1,3 +1,5 @@
+import { coinsOnSale } from "../_chains.js";
+import { MAX_OPEN, openCount, startPayment, unitsFor } from "../_crypto.js";
 import { canBuy, error, getUser, json, nowIso, sameOrigin, siteUrl, text } from "../_shared.js";
 
 const MAX_LINES = 20;
@@ -16,11 +18,42 @@ function readItems(body) {
   return quantities;
 }
 
+function orderStatements(env, { orderId, user, products, quantities, total, currency, reference }) {
+  const timestamp = nowIso();
+  return [
+    env.DB.prepare(
+      `INSERT INTO orders (id, product_id, discord_id, stripe_session_id, amount_cents, currency, state, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+    ).bind(orderId, products[0].id, user.id, reference, total, currency, timestamp, timestamp),
+    ...products.map((product, index) => env.DB.prepare(
+      `INSERT INTO order_items (id, order_id, product_id, title, unit_amount_cents, quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(crypto.randomUUID(), orderId, product.id, product.title, Number(product.price_cents), quantities.get(product.id), index)),
+  ];
+}
+
+async function cryptoCheckout(env, order) {
+  const { orderId, user, total, currency, coin } = order;
+  if (currency !== "usd") return error("Only products priced in US dollars can be paid for with crypto.", 409);
+  if ((await openCount(env, user.id)) >= MAX_OPEN) {
+    return error("You have several crypto orders waiting for payment. Pay one from your profile, or try again later.", 429);
+  }
+  let units;
+  try { units = await unitsFor(coin, total); } catch { return error("The current crypto price could not be loaded. Please try again in a minute.", 502); }
+  await env.DB.batch(orderStatements(env, { ...order, reference: `crypto:${orderId}` }));
+  if (!(await startPayment(env, orderId, coin, units))) {
+    await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE id = ?").bind(nowIso(), orderId).run();
+    return error("Too many people are paying this way right now. Try another coin.", 409);
+  }
+  return json({ url: `/checkout/crypto.html?order=${orderId}` });
+}
+
 export async function onRequestPost({ request, env }) {
   if (!(await sameOrigin(request))) return error("Request origin was rejected.", 403);
-  if (!env.DB || !env.STRIPE_SECRET_KEY) return error("Checkout is not connected yet. Please try again later.", 503);
+  if (!env.DB) return error("Checkout is not connected yet. Please try again later.", 503);
   let body;
   try { body = await request.json(); } catch { return error("Your cart could not be read. Please try again."); }
+  const coin = text(body?.coin, 10);
+  if (coin ? !coinsOnSale(env).includes(coin) : !env.STRIPE_SECRET_KEY) return error("This way to pay is not available right now. Please choose another.", 503);
   const quantities = readItems(body);
   if (!quantities) return error("Choose valid products and quantities.");
 
@@ -53,6 +86,8 @@ export async function onRequestPost({ request, env }) {
   }
 
   const orderId = crypto.randomUUID();
+  const total = products.reduce((sum, product) => sum + Number(product.price_cents) * quantities.get(product.id), 0);
+  if (coin) return cryptoCheckout(env, { orderId, user, products, quantities, total, currency, coin });
   const base = siteUrl(env, request);
   const payload = new URLSearchParams({
     mode: "payment",
@@ -72,17 +107,7 @@ export async function onRequestPost({ request, env }) {
   });
 
   // The order is saved before Stripe is called, so nobody can pay for an order the store has no record of.
-  const timestamp = nowIso();
-  const total = products.reduce((sum, product) => sum + Number(product.price_cents) * quantities.get(product.id), 0);
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO orders (id, product_id, discord_id, stripe_session_id, amount_cents, currency, state, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-    ).bind(orderId, products[0].id, user.id, `starting:${orderId}`, total, currency, timestamp, timestamp),
-    ...products.map((product, index) => env.DB.prepare(
-      `INSERT INTO order_items (id, order_id, product_id, title, unit_amount_cents, quantity, position) VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(crypto.randomUUID(), orderId, product.id, product.title, Number(product.price_cents), quantities.get(product.id), index)),
-  ]);
+  await env.DB.batch(orderStatements(env, { orderId, user, products, quantities, total, currency, reference: `starting:${orderId}` }));
 
   let session = null;
   try {

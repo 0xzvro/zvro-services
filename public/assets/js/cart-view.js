@@ -2,6 +2,8 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout } from "./cart.js";
 
+const COIN_NAMES = { btc: "Bitcoin", sol: "Solana", eth: "Ethereum", usdt: "USDT" };
+
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 
 export function el(tag, className, ...children) {
@@ -29,9 +31,10 @@ export async function loadStore() {
     fetch("/api/auth/me", { headers: { accept: "application/json" } }),
   ]);
   if (!catalog.ok) throw new Error("Catalog unavailable");
-  const products = (await catalog.json()).categories.flatMap((category) => category.products);
+  const { categories, payments = { card: true, crypto: [] } } = await catalog.json();
+  const products = categories.flatMap((category) => category.products);
   const { user = null, emailSignIn = false } = account.ok ? await account.json() : {};
-  return { products: new Map(products.map((product) => [product.id, product])), user, emailSignIn };
+  return { products: new Map(products.map((product) => [product.id, product])), user, emailSignIn, payments };
 }
 
 /** Each cart line with its product, and the reason it can't be bought, if there is one. */
@@ -77,17 +80,20 @@ export function checkoutControls(store, lines, onSignedOut) {
     return [signIn, el("p", "cart-small", `Sign in with Discord${store.emailSignIn ? " or email" : ""} so your order is saved to your profile. Your cart stays as it is.`)];
   }
   const ready = lines.every((line) => !line.problem);
+  const { card, crypto } = store.payments;
   const alert = el("p", "cart-error");
   alert.setAttribute("role", "alert");
-  const pay = button("button", "Check out", async () => {
-    pay.disabled = true;
-    pay.textContent = "Opening checkout…";
+  const controls = [];
+  const pay = async (control, coin) => {
+    const label = control.textContent;
+    controls.forEach((item) => { item.disabled = true; });
+    control.textContent = "Opening…";
     alert.textContent = "";
     try {
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ items: cartItems().map(({ id, quantity }) => ({ productId: id, quantity })) }),
+        body: JSON.stringify({ items: cartItems().map(({ id, quantity }) => ({ productId: id, quantity })), ...(coin && { coin }) }),
       });
       const result = await response.json().catch(() => ({}));
       if (response.status === 401) { store.user = null; onSignedOut("Your sign-in ended. Sign in again to check out."); return; }
@@ -96,10 +102,27 @@ export function checkoutControls(store, lines, onSignedOut) {
       location.assign(result.url);
     } catch (cause) {
       alert.textContent = cause instanceof TypeError ? "Checkout is unavailable. Please try again later." : cause.message;
-      pay.disabled = !ready;
-      pay.textContent = "Check out";
+      controls.forEach((item) => { item.disabled = !ready; });
+      control.textContent = label;
     }
-  });
-  pay.disabled = !ready;
-  return [pay, alert, el("p", "cart-small", `Signed in as ${store.user.username}. You pay on Stripe’s secure page.`)];
+  };
+  const payButton = (className, label, coin) => {
+    const control = button(className, label, () => void pay(control, coin));
+    control.disabled = !ready;
+    controls.push(control);
+    return control;
+  };
+  const parts = [];
+  if (card || !crypto.length) parts.push(payButton("button", crypto.length ? "Pay by card" : "Check out"));
+  if (crypto.length) {
+    const title = el("p", "crypto-choice-title", card ? "Or pay with crypto" : "Pay with crypto");
+    const coins = el("div", "crypto-choice", ...crypto.map((coin) => {
+      const control = payButton("button secondary", COIN_NAMES[coin] || coin.toUpperCase(), coin);
+      control.setAttribute("aria-label", `Pay with ${control.textContent}`);
+      return control;
+    }));
+    parts.push(title, coins);
+  }
+  const note = card || !crypto.length ? " Card payments open on Stripe’s secure page." : "";
+  return [...parts, alert, el("p", "cart-small", `Signed in as ${store.user.username}.${note}`)];
 }

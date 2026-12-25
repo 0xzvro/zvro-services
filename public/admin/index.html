@@ -144,6 +144,11 @@
       <section class="admin-panel" id="orders" aria-labelledby="orders-title">
         <div class="admin-toolbar"><h2 id="orders-title">Orders</h2><label class="admin-check"><input id="orders-open" type="checkbox"><span>Only orders to deliver</span></label></div>
         <p class="admin-message" data-notice="order" role="status"></p>
+        <div class="order-unmatched" id="unmatched" hidden>
+          <h3>Crypto that matched no order</h3>
+          <p class="admin-hint">Usually a customer sent a different amount than their order asked for. Find their order below and mark it as paid, or refund them from your wallet. Then dismiss the payment here.</p>
+          <div class="admin-list" id="unmatched-list"></div>
+        </div>
         <div class="admin-list" id="order-list"><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div></div>
       </section>
       </div>

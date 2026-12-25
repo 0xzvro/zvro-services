@@ -35,6 +35,9 @@
 .cart-remove { min-height: var(--control-height); color: var(--color-text-soft); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: .3em; }
 .cart-remove:hover { color: var(--color-text); }
 .cart-panel .cart-line-problem, .service-page .cart-line-problem, .cart-panel .cart-error, .service-page .cart-error { color: var(--color-danger); }
+.crypto-choice-title { margin-top: var(--space-5); color: var(--color-text-soft); font-size: var(--text-sm); }
+.crypto-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.crypto-choice .button.secondary { flex: 1 1 6.5rem; width: auto; margin-top: 0; padding-inline: var(--space-3); }
 .cart-error:empty { display: none; }
 
 @media (min-width: 560px) {

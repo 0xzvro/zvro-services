@@ -147,6 +147,7 @@ public/
     hwid.html                   HWID category page
   admin/index.html              Private dev/admin interface
   checkout/success.html         Stripe return page
+  checkout/crypto.html          Crypto payment page
   product.html                  Product page
   cart.html                     Cart page
   partials/                     Shared header and footer
@@ -181,6 +182,9 @@ functions/
   api/admin/upload.js           Artwork upload endpoint
   api/media/[key].js            Public preview serving from R2
   api/checkout.js               Stripe Checkout Session creation
+  _chains.js                    Coins, prices, and reading the blockchains
+  _crypto.js                    Matches crypto payments to orders
+  api/crypto/[order].js         State of a crypto payment
   api/stripe/webhook.js         Signed Stripe payment event handler
 migrations/0001_init.sql        D1 schema and initial categories/status components
 wrangler.toml                   Cloudflare Pages, bindings, and non-secret vars
@@ -253,6 +257,18 @@ When an order is paid, `functions/_delivery.js` gives each product its keys and 
 
 The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
 
+### Crypto payments
+
+Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (ERC-20) is built but off, because `CRYPTO_USDT_ETH_ADDRESS` is empty. The money goes straight to the store's own receiving addresses, now from a Coinbase account, whose public addresses are the `CRYPTO_*` values in `wrangler.toml`. An empty address turns that coin off. ETH and USDT also stay off until the `BLOCKSCOUT_API_KEY` secret exists. The site never holds a private key or recovery phrase, so it can't move or refund anything.
+
+- `POST /api/checkout` with a `coin` records a pending order and sends the customer to `/checkout/crypto.html?order=<id>`. Bitcoin, SOL and ETH use the current Coinbase price, or Kraken's if Coinbase is down. One USDT always counts as one dollar.
+- Each order asks for a slightly different amount, usually less than 20 cents over the price. The exact amount is how `functions/_crypto.js` recognizes the payment, so a payment of any other amount is never matched.
+- The price holds for 60 minutes. Payments made up to 90 minutes after checkout (24 hours for Bitcoin) still count. After that the order fails.
+- Bitcoin needs one confirmation. Solana payments must be finalized, and Ethereum payments about 3 minutes old. Then the order is paid and delivered like a Stripe one.
+- `functions/_chains.js` reads the public services: mempool.space and blockstream.info, public Solana RPC servers, and Blockscout. It looks when a payment page is open and when anyone loads the store or the Dev page, at most every 10 seconds per coin, or 20 on Ethereum to stay within Blockscout's free plan. There is no timer, so with no visitors at all, an order waits for the next visit.
+- The Orders panel on the Dev page lists money that matched no order, and has "Mark as paid" for crypto orders.
+- `migrations/0008_crypto_payments.sql` adds `crypto_payments` (what each order asks for), `crypto_transactions` (what arrived), and `crypto_checks`.
+
 ## 8. API route reference
 
 | Route | Method | Purpose |
@@ -273,7 +289,7 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/admin/status` | POST | Save status components or create incident |
 | `/api/admin/status` | DELETE | Delete incident |
 | `/api/admin/orders` | GET | Recent orders for admin |
-| `/api/admin/orders` | POST | Deliver by hand, deliver from stock, or resend the Discord message or email |
+| `/api/admin/orders` | POST | Mark a crypto order as paid, dismiss an unmatched payment, deliver by hand, deliver from stock, or resend the Discord message or email |
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
 | `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
 | `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
@@ -281,8 +297,9 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |
 | `/api/media/:key` | GET | Serve public preview image |
-| `/api/checkout` | POST | Create an order and Stripe Checkout Session from the cart |
+| `/api/checkout` | POST | Create an order from the cart, with a Stripe Checkout Session or a crypto payment |
 | `/api/checkout` | GET | Payment and delivery state of the customer’s own checkout |
+| `/api/crypto/:order` | GET | What to send for the customer’s own crypto order, and whether it has arrived |
 | `/api/stripe/webhook` | POST | Verify Stripe signature and update order state |
 
 ## 9. Cloudflare configuration
@@ -305,6 +322,8 @@ Required private Cloudflare Pages secrets include:
 - `STRIPE_WEBHOOK_SECRET` (if Stripe webhook verification is being used)
 - `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages)
 - `RESEND_API_KEY` (optional: a Resend key with Sending access for `mail.zvroservices.ink`. Turns on email login and order emails)
+- `SOLANA_RPC_URL` (optional: a private Solana RPC address, such as a free Helius one. The public servers limit busy callers)
+- `BLOCKSCOUT_API_KEY` (optional: a free key from dev.blockscout.com. Turns on ETH, and USDT if it has an address)
 
 `DISCORD_CLIENT_ID` is currently declared as a non-secret `[vars]` value in `wrangler.toml`; keep the deployed value aligned if it changes. Some dashboard configurations may manage variables through Wrangler instead; check the actual project settings before trying to add a duplicate dashboard variable. Never put secret values into this README, GitHub, client JS, or screenshots.
 

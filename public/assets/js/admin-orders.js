@@ -9,6 +9,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
   const form = byId("delivery-form");
   let setups = [];
   let orders = [];
+  let unmatched = [];
   let messages = { discord: false, email: false };
 
   /* Automatic delivery */
@@ -241,18 +242,50 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     return line;
   }
 
+  function transactionLink(url) {
+    const link = el("a", "order-transaction", "View transaction");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
+  function renderUnmatched() {
+    const area = byId("unmatched");
+    area.hidden = !unmatched.length;
+    byId("unmatched-list").replaceChildren(...unmatched.map((payment) => {
+      const row = el("article", "admin-row");
+      const main = el("div", "admin-row-main");
+      main.append(el("strong", "", payment.amount), el("small", "", `Received ${shortDate(payment.receivedAt)}`), transactionLink(payment.transactionUrl));
+      const actions = el("div", "admin-row-actions");
+      const done = button("Dismiss", "secondary", () => act(done, { action: "dismiss", coin: payment.coin, txid: payment.txid }, "Payment dismissed."), `Dismiss ${payment.amount}`);
+      actions.append(done);
+      row.append(main, actions);
+      return row;
+    }));
+  }
+
   function orderRow(order) {
     const row = el("article", "order-row");
     const head = el("div", "order-row-head");
     const main = el("div", "admin-row-main");
     main.append(el("strong", "", order.username || order.customer_email || "Customer not recorded"),
-      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : ""].filter(Boolean).join(" · ")));
+      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : "", order.crypto?.amount].filter(Boolean).join(" · ")));
+    if (order.crypto?.transactionUrl) main.append(transactionLink(order.crypto.transactionUrl));
     const tone = { paid: "on", failed: "error", pending: "warn" }[order.state] || "off";
     head.append(main, el("span", "admin-price", money(order.amount_cents, order.currency)),
       needsDelivery(order) ? pill("To deliver", "warn") : pill(order.state, tone));
     const lines = el("ul", "order-lines");
     lines.append(...order.items.map((item) => orderLine(order, item)));
     row.append(head, lines);
+    if (order.crypto && ["pending", "failed"].includes(order.state)) {
+      const paid = button("Mark as paid", "secondary", async () => {
+        if (!(await confirmAction("Mark this order as paid?", `Check your wallet first. The order asked for ${order.crypto.amount}. The customer gets their product right away.`, "Mark as paid"))) return;
+        await act(paid, { action: "paid", orderId: order.id }, "Order marked as paid.");
+      }, `Mark order ${order.id.slice(0, 8)} as paid`);
+      row.append(el("div", "order-crypto"));
+      row.lastChild.append(paid);
+    }
     return row;
   }
   function renderOrders() {
@@ -267,12 +300,12 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   async function refresh() {
     const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request("/api/admin/orders")]);
-    setups = delivery.products; orders = recent.orders; messages = { discord: recent.discordMessages, email: recent.emailMessages };
+    setups = delivery.products; orders = recent.orders; unmatched = recent.unmatched; messages = { discord: recent.discordMessages, email: recent.emailMessages };
     byId("discord-state").textContent = [
       messages.discord ? "Discord customers also get it as a direct message." : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.",
       messages.email ? "Email customers also get it by email." : "Email sign-in and order emails are off until the RESEND_API_KEY secret is added in Cloudflare.",
     ].join(" ");
-    renderSetups(); renderOrders();
+    renderSetups(); renderUnmatched(); renderOrders();
   }
   return { refresh };
 }
