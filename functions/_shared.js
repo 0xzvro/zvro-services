@@ -88,6 +88,28 @@ export function mediaUrl(key) {
   return key ? `/api/media/${encodeURIComponent(key)}` : "";
 }
 
+/** Most serious first. The storefront's names and descriptions are in public/assets/js/statuses.js. */
+export const STATUSES = ["down", "limited", "maintenance", "updating", "operational"];
+const OLD_STATUSES = { degraded: "limited", outage: "down" };
+
+/** Reads a stored status, including the names used before migration 0002. */
+export function statusOf(value, fallback = "unknown") {
+  const status = OLD_STATUSES[value] || value;
+  return STATUSES.includes(status) ? status : fallback;
+}
+
+/** One status for a whole list. A status nobody has set keeps the list from reading as fully operational. */
+export function overallStatus(states) {
+  const worst = STATUSES.find((status) => states.includes(status));
+  if (!worst || (worst === "operational" && states.includes("unknown"))) return "unknown";
+  return worst;
+}
+
+/** Products that are down can't be bought. Every other status stays on sale. */
+export function canBuy(product) {
+  return statusOf(product.status, "operational") !== "down";
+}
+
 export function productView(row) {
   return {
     id: row.id,
@@ -98,6 +120,7 @@ export function productView(row) {
     priceCents: Number(row.price_cents || 0),
     currency: row.currency || "usd",
     imageUrl: row.image_key ? mediaUrl(row.image_key) : row.default_image || "",
+    status: statusOf(row.status, "operational"),
     active: bool(row.is_active),
     sortOrder: Number(row.sort_order || 0),
     updatedAt: row.updated_at,

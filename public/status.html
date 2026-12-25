@@ -1,5 +1,53 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101014"><meta name="description" content="Live service status for Zvro Services."><title>Service status — Zvro Services</title><link rel="icon" type="image/png" href="./assets/img/zv-logo.png"><link rel="stylesheet" href="./assets/fonts/fonts.css"><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./catalog.css"><link rel="stylesheet" href="./pages.css"></head>
-<body><header class="site-header"><a class="brand" href="./"><img src="./assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><nav class="site-nav" aria-label="Main navigation"><a class="nav-link" href="./">Home</a><a class="nav-link" href="./#products">Products</a><a class="nav-link is-active" href="./status.html">Status</a><a class="discord-button" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer" aria-label="Join Zvro Services on Discord" title="Join our Discord"><img src="/assets/img/discord-symbol.svg" alt=""><span class="sr-only">Join Discord</span></a><a class="nav-link login-link" href="/api/auth/discord/start">Sign in</a><a class="nav-action" href="./#products">Browse store <span aria-hidden="true">↗</span></a></nav></header>
-<main class="page-shell"><p class="eyebrow"><span class="eyebrow-mark"></span> ZVRO SERVICES <span class="eyebrow-rule"></span> LIVE STATUS</p><h1>Service status</h1><p class="page-lede">Current availability for the storefront and its connected services.</p><div class="status-banner" id="overall-status"><span class="status-dot"></span><strong>Checking service status…</strong></div><section class="status-list" id="status-components" aria-live="polite"><p class="page-muted">Loading status…</p></section><section class="incident-section"><div class="listing-head"><h2>Recent updates</h2><span>INCIDENT HISTORY</span></div><div id="status-incidents" class="incident-list"><p class="page-muted">Loading updates…</p></div></section><p class="status-updated" id="status-updated"></p></main>
-<footer class="site-footer"><a class="brand footer-brand" href="./"><img src="./assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><span class="copyright">© 2026 Zvro Services</span><a class="footer-top" href="./#products">Browse products <span aria-hidden="true">↗</span></a></footer><script type="module" src="./assets/js/status.js"></script><script type="module" src="./assets/js/storefront.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Live service status for Zvro Services.">
+  <title>Service status — Zvro Services</title>
+  <link rel="icon" type="image/png" href="./assets/img/zv-logo.png">
+  <link rel="stylesheet" href="./assets/fonts/fonts.css">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./assets/css/service-pages.css">
+</head>
+<body>
+<!-- header active="status" -->
+<main id="main" tabindex="-1" class="service-page"><div class="container">
+  <h1 class="service-title">Service status</h1>
+  <section class="overall" id="overall-status" data-state="loading" aria-label="Overall status">
+    <span class="overall-icon" aria-hidden="true"><svg class="status-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg></span>
+    <div class="overall-copy" role="status">
+      <strong>Checking status…</strong>
+      <p id="status-summary">Loading the latest from the store.</p>
+    </div>
+    <div class="overall-meta">
+      <p id="status-updated"></p>
+      <button class="button secondary" id="status-refresh" type="button">Refresh</button>
+    </div>
+  </section>
+
+  <section class="service-section" aria-labelledby="services-heading">
+    <h2 id="services-heading">Services</h2>
+    <div id="status-components">
+      <div class="service-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+    </div>
+  </section>
+
+  <section class="service-section" id="products-section" aria-labelledby="products-heading" hidden>
+    <h2 id="products-heading">Products</h2>
+    <div id="status-products"></div>
+  </section>
+
+  <section class="service-section" aria-labelledby="incidents-heading">
+    <h2 id="incidents-heading">Incidents</h2>
+    <div id="status-incidents">
+      <div class="service-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span></div>
+    </div>
+  </section>
+</div></main>
+<!-- footer -->
+<script type="module" src="./assets/js/status.js"></script>
+<script type="module" src="./assets/js/storefront.js"></script>
+</body>
+</html>

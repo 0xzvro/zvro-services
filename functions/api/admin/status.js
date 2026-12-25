@@ -1,6 +1,6 @@
-import { error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
+import { error, json, nowIso, requireAdmin, sameOrigin, STATUSES, statusOf, text } from "../../_shared.js";
 
-const validStates = new Set(["unknown", "operational", "degraded", "outage"]);
+const validStates = new Set(["unknown", ...STATUSES]);
 const validIncidentStates = new Set(["investigating", "identified", "monitoring", "resolved"]);
 
 export async function onRequestGet({ request, env }) {
@@ -10,7 +10,7 @@ export async function onRequestGet({ request, env }) {
     env.DB.prepare("SELECT id, name, state, message, sort_order, updated_at FROM status_components ORDER BY sort_order, name").all(),
     env.DB.prepare("SELECT id, title, message, state, created_at, updated_at, resolved_at FROM status_incidents ORDER BY created_at DESC LIMIT 100").all(),
   ]);
-  return json({ components: components.results, incidents: incidents.results });
+  return json({ components: components.results.map((row) => ({ ...row, state: statusOf(row.state) })), incidents: incidents.results });
 }
 
 export async function onRequestPost({ request, env }) {

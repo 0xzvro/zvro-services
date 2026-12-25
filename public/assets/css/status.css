@@ -1,0 +1,15 @@
+/* Service and product statuses. These are the only hues in the design, so they stand out.
+   The colors are in tokens.css. Names and descriptions are in assets/js/statuses.js. */
+.status-icon { --status: var(--color-unknown); flex: none; width: 1.25rem; height: 1.25rem; }
+.status-icon[data-status="operational"] { --status: var(--color-status-operational); }
+.status-icon[data-status="updating"] { --status: var(--color-status-updating); }
+.status-icon[data-status="down"] { --status: var(--color-status-down); }
+.status-icon[data-status="maintenance"] { --status: var(--color-status-maintenance); }
+.status-icon[data-status="limited"] { --status: var(--color-status-limited); }
+.status-icon circle { fill: var(--status); }
+.status-icon path { fill: none; stroke: var(--color-bg); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Icon and name on one line, description under the name */
+.status-badge { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-2); text-align: left; }
+.status-badge strong { font-size: var(--text-sm); font-weight: var(--weight-bold); letter-spacing: .04em; line-height: 1.5rem; text-transform: uppercase; }
+.status-badge > span { grid-column: 2; color: var(--color-text-soft); font-size: var(--text-sm); line-height: 1.45; }
