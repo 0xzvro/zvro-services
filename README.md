@@ -170,6 +170,7 @@ functions/
   api/status.js                 Public status endpoint
   api/auth/discord/start.js     OAuth start
   api/auth/discord/callback.js  OAuth callback and role check
+  _roles.js                     Admin role checks with Discord
   _accounts.js                  Linking Discord and email to one account
   _email.js                     Sends codes and orders through Resend
   api/auth/email/start.js       Sends a sign-in code, with limits
@@ -243,7 +244,7 @@ Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/
 - One account can have both. `email_logins` (migration 0006) says which account an address opens, and `functions/_accounts.js` holds the rules. Accounts are linked only from the account page, after the customer proves both: a Discord session plus an emailed code, or an email session plus a Discord sign-in. A matching address alone never links anything.
 - An account with Discord always has the Discord id in `users.discord_id`. If the email already had its own account, its orders move to the Discord account and the email account ends. An address or Discord account that is already linked elsewhere is refused.
 - `/api/auth/unlink` removes the way that is not in use now, so the customer always keeps one that works. Orders stay.
-- `sessions.method` records how each session was opened. An admin who signs in by email gets a customer session; the Dev page needs a Discord one.
+- `sessions.method` records how each session was opened. After an email sign-in, the Dev page opens only if the store's bot confirms the admin role of the linked Discord account (`adminAccess()` in `_shared.js`, `_roles.js`). The role is read again at most a minute later, anything unconfirmed is refused, and it closes `ADMIN_SESSION_TTL_SECONDS` after signing in. This means an admin's mailbox can open the Dev page.
 - A code works once, for 10 minutes, only in the browser that asked for it, with 5 tries. The database keeps only hashes of it.
 - Limits: one code each 30 seconds, 5 an hour and 10 a day per address; 8 an hour and 20 a day per network; `EMAIL_DAILY_CODES` (80) a day in total, so that some of Resend's free 100 a day are left for orders. Raise it in `wrangler.toml` after upgrading Resend. `email_codes` holds addresses and network addresses for these limits, and rows older than a day are deleted when the next code is sent.
 - Email sessions last 7 days. Discord sessions keep `ADMIN_SESSION_TTL_SECONDS`.
@@ -320,7 +321,7 @@ Required private Cloudflare Pages secrets include:
 - `DISCORD_CLIENT_SECRET`
 - `STRIPE_SECRET_KEY` (if live/test checkout is being used)
 - `STRIPE_WEBHOOK_SECRET` (if Stripe webhook verification is being used)
-- `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages)
+- `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages and for opening the Dev page after an email sign-in. The bot must be in the server)
 - `RESEND_API_KEY` (optional: a Resend key with Sending access for `mail.zvroservices.ink`. Turns on email login and order emails)
 - `SOLANA_RPC_URL` (optional: a private Solana RPC address, such as a free Helius one. The public servers limit busy callers)
 - `BLOCKSCOUT_API_KEY` (optional: a free key from dev.blockscout.com. Turns on ETH, and USDT if it has an address)

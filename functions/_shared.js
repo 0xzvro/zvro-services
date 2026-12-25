@@ -1,3 +1,5 @@
+import { adminSeconds, botConfirmsAdmin } from "./_roles.js";
+
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -74,8 +76,8 @@ export async function createSession(env, userId, method, seconds) {
 
 /**
  * The signed-in customer. method is how this session was opened, "discord" or "email", and email is
- * the address that opens the account, if it has one. is_admin is only true in a Discord session, so
- * an admin's mailbox can never open the Dev page.
+ * the address that opens the account, if it has one. is_admin is what Discord said at a Discord
+ * sign-in. It is never true in an email session: use adminAccess() to decide on admin access.
  */
 export async function getUser(request, env) {
   if (!env.DB) return null;
@@ -86,20 +88,40 @@ export async function getUser(request, env) {
     `SELECT users.discord_id AS id, users.username, users.avatar,
             users.is_admin AND sessions.method = 'discord' AS is_admin,
             CASE WHEN users.discord_id LIKE 'email:%' THEN 'email' ELSE sessions.method END AS method,
-            COALESCE(email_logins.email, users.email, '') AS email
+            COALESCE(email_logins.email, users.email, '') AS email,
+            sessions.created_at AS signed_in_at
        FROM sessions JOIN users ON users.discord_id = sessions.discord_id
        LEFT JOIN email_logins ON email_logins.user_id = users.discord_id
       WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`
   ).bind(tokenHash, nowIso()).first();
 }
 
+/**
+ * Whether this session may use the Dev page: { ok: true }, or { ok: false, reason } to show.
+ * A Discord session knows the role from signing in. An email session asks the store's bot about the
+ * linked Discord account each time, and is refused whenever the role can't be confirmed.
+ */
+export async function adminAccess(env, user) {
+  if (user.method === "discord") {
+    return bool(user.is_admin) ? { ok: true } : { ok: false, reason: "This Discord account is not on the store admin list." };
+  }
+  if (user.id.startsWith("email:")) return { ok: false, reason: "The Dev page needs a Discord account with the admin role. Connect yours on your account page." };
+  const admin = await botConfirmsAdmin(env, user.id);
+  if (admin === null) return { ok: false, reason: "Your Discord roles couldn’t be checked. Sign out, then sign in with Discord." };
+  if (!admin) return { ok: false, reason: "Your linked Discord account doesn’t have the store admin role." };
+  // Email sessions last for days, but the Dev page closes as soon as it would after a Discord sign-in.
+  if (!(Date.parse(user.signed_in_at) + adminSeconds(env) * 1000 > Date.now())) {
+    return { ok: false, reason: "For safety, the Dev page closes a while after you sign in. Sign out, then sign in again to open it." };
+  }
+  return { ok: true };
+}
+
 export async function requireAdmin(request, env) {
   if (!env.DB) return { response: error("Store database is not connected yet.", 503) };
   const user = await getUser(request, env);
   if (!user) return { response: error("Sign in with Discord to continue.", 401) };
-  if (user.method === "email") return { response: error("The Dev page needs a Discord sign-in. Sign out, then sign in with Discord.", 403) };
-  if (!bool(user.is_admin)) return { response: error("This Discord account is not on the store admin list.", 403) };
-  return { user };
+  const access = await adminAccess(env, user);
+  return access.ok ? { user } : { response: error(access.reason, 403) };
 }
 
 /** Card payments need both secrets: without the webhook one, a customer could pay and never get the order. */

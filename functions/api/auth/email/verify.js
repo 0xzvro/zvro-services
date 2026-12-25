@@ -3,7 +3,7 @@ import { emailReady } from "../../../_email.js";
 import { cookie, cookieValue, createSession, error, getUser, json, nowIso, sameOrigin, sha256, text } from "../../../_shared.js";
 
 const MAX_ATTEMPTS = 5;
-// Longer than a Discord session, because each email sign-in costs the customer a code. It never opens the Dev page.
+// Longer than a Discord session, because each email sign-in costs the customer a code. The Dev page closes sooner: see adminAccess().
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
 const LINK_PROBLEMS = {

@@ -1,4 +1,5 @@
 import { isEmailOnly, linkEmail } from "../../../_accounts.js";
+import { adminSeconds, hasAdminRole, isListedAdmin } from "../../../_roles.js";
 import { cookie, cookieValue, createSession, error, getUser, siteUrl } from "../../../_shared.js";
 
 /** Marks a sign-in that connects Discord to the email account that is signed in. */
@@ -56,18 +57,13 @@ export async function onRequestGet({ request, env }) {
     const linked = await env.DB.prepare("SELECT email FROM email_logins WHERE user_id = ?").bind(discordId).first();
     if (linked && linked.email !== emailUser.email) return toAccount("has-email");
   }
-  const adminIds = String(env.ADMIN_DISCORD_IDS || "").split(/[\s,]+/).filter(Boolean);
-  let hasAdminRole = false;
+  let admin = isListedAdmin(env, discordId);
   if (env.DISCORD_GUILD_ID && env.ADMIN_ROLE_ID) {
     const memberResponse = await fetch(`https://discord.com/api/users/@me/guilds/${encodeURIComponent(env.DISCORD_GUILD_ID)}/member`, {
       headers: { authorization: `Bearer ${token.access_token}` },
     });
-    if (memberResponse.ok) {
-      const member = await memberResponse.json();
-      hasAdminRole = Array.isArray(member.roles) && member.roles.includes(String(env.ADMIN_ROLE_ID));
-    }
+    if (memberResponse.ok && hasAdminRole(env, await memberResponse.json())) admin = true;
   }
-  const isAdmin = adminIds.includes(discordId) || hasAdminRole ? 1 : 0;
   const avatar = discordUser.avatar
     ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png?size=96`
     : "";
@@ -77,14 +73,13 @@ export async function onRequestGet({ request, env }) {
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(discord_id) DO UPDATE SET username = excluded.username, avatar = excluded.avatar,
        is_admin = excluded.is_admin, updated_at = excluded.updated_at`
-  ).bind(discordId, String(discordUser.username || "Discord user"), avatar, isAdmin, timestamp, timestamp).run();
+  ).bind(discordId, String(discordUser.username || "Discord user"), avatar, admin ? 1 : 0, timestamp, timestamp).run();
 
-  const sessionTtl = Math.max(900, Math.min(12 * 60 * 60, Number(env.ADMIN_SESSION_TTL_SECONDS) || 60 * 60));
   let result = "";
   if (linking) {
     const link = await linkEmail(env, discordId, emailUser.email);
     if (!link.ok) return toAccount(link.reason);
     result = "connected";
   }
-  return toAccount(result, await createSession(env, discordId, "discord", sessionTtl));
+  return toAccount(result, await createSession(env, discordId, "discord", adminSeconds(env)));
 }
