@@ -270,20 +270,22 @@ const names = (items) => { const shown = items.slice(0, 3).map((item) => item.ti
 const count = (total, one, many = `${one}s`) => `${total} ${total === 1 ? one : many}`;
 
 function todos() {
-  const { setups, toDeliver, unmatched } = orderPanels.summary();
+  const { setups, keygen, toDeliver, unmatched } = orderPanels.summary();
   const live = state.products.filter((item) => item.active);
   const setup = (item) => setups.find((entry) => entry.productId === item.id);
   const waiting = setups.reduce((sum, entry) => sum + entry.waiting, 0);
   const noPrice = live.filter((item) => !(Number(item.priceCents) > 0));
   // One entry for each license length, or one for a product without lengths.
-  const noKeys = live.flatMap((item) => (setup(item)?.usesKeys ? setup(item).stock : [])
+  const noKeys = live.flatMap((item) => (setup(item)?.keySource === "list" ? setup(item).stock : [])
     .filter((entry) => entry.onSale && !entry.freeKeys).map((entry) => ({ title: withLicense(item.title, entry.license) })));
-  const byHand = live.filter((item) => { const entry = setup(item); return entry && !entry.usesKeys && !entry.downloadUrl && !entry.fileName; });
+  const byHand = live.filter((item) => { const entry = setup(item); return entry && entry.keySource === "none" && !entry.downloadUrl && !entry.fileName; });
   const noText = live.filter((item) => !item.description);
   const notSet = state.components.filter((item) => item.state === "unknown" && !item.unsaved);
   const heavy = heavyPictures();
+  const keygenStopped = setups.some((entry) => entry.keySource === "keygen") && (keygen.problem || (keygen.ready ? "" : "access"));
   return [
-    toDeliver && [`${count(toDeliver, "paid order")} to deliver`, waiting ? "Some are waiting for keys. Adding keys delivers them." : "Paid for, and waiting for you.", "See orders", () => { orderPanels.showUndelivered(); goTo("orders")(); }],
+    keygenStopped && ["Keygen can’t make keys", `${keygenStopped === "limit" ? "Your plan is full. Delete keys you don’t need in Keygen, or upgrade." : "It refused the token, or the token is missing. Check KEYGEN_TOKEN in Cloudflare."} Its products show as out of stock until this is fixed.`, "See delivery", goTo("delivery")],
+    toDeliver && [`${count(toDeliver, "paid order")} to deliver`, waiting ? "Some are waiting for keys. They are delivered as soon as there are keys for them." : "Paid for, and waiting for you.", "See orders", () => { orderPanels.showUndelivered(); goTo("orders")(); }],
     unmatched && [`${count(unmatched, "crypto payment")} matched no order`, "Usually someone sent a different amount than their order asked for.", "Look at them", goTo("orders")],
     noPrice.length && [`${count(noPrice.length, "product has", "products have")} no price`, `Nobody can buy ${noPrice.length === 1 ? "it" : "them"} yet: ${names(noPrice)}.`, "Set prices", () => {
       goTo("products")(); byId("product-list").querySelector(`[data-product-id="${CSS.escape(noPrice[0].id)}"] input`)?.focus({ preventScroll: true });

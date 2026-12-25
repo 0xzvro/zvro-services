@@ -1,5 +1,6 @@
 import { isEmailOnly } from "./_accounts.js";
 import { emailReady, sendOrder } from "./_email.js";
+import { MAX_KEYS_PER_RUN, makeKeys } from "./_keygen.js";
 import { nowIso, siteUrl } from "./_shared.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -17,7 +18,7 @@ function deliveryStatements(env, item, timestamp) {
     env.DB.prepare(
       `UPDATE product_keys SET order_item_id = ?1, assigned_at = ?4
         WHERE id IN (SELECT id FROM product_keys WHERE product_id = ?2 AND license = ?5 AND order_item_id IS NULL ORDER BY id LIMIT ?3)
-          AND EXISTS (SELECT 1 FROM product_delivery WHERE product_id = ?2 AND uses_keys = 1)
+          AND EXISTS (SELECT 1 FROM product_delivery WHERE product_id = ?2 AND uses_keys = 1 AND key_source = 'list')
           AND NOT EXISTS (SELECT 1 FROM product_keys WHERE order_item_id = ?1)
           AND EXISTS (SELECT 1 FROM order_items WHERE id = ?1 AND delivered_at IS NULL)
           AND ${IS_PAID}
@@ -39,7 +40,8 @@ function deliveryStatements(env, item, timestamp) {
 export const IS_AUTOMATIC = "(product_delivery.uses_keys = 1 OR product_delivery.download_url <> '' OR product_delivery.file_key IS NOT NULL)";
 
 // Only products with a key, a file or a link set up are delivered automatically.
-const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.license, order_items.quantity
+const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.license, order_items.quantity,
+    product_delivery.uses_keys = 1 AND product_delivery.key_source = 'keygen' AS from_keygen
   FROM order_items
   JOIN orders ON orders.id = order_items.order_id
   JOIN product_delivery ON product_delivery.product_id = order_items.product_id
@@ -47,6 +49,9 @@ const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.pr
    AND ${IS_AUTOMATIC}`;
 
 async function deliverItems(env, items) {
+  // Keys from Keygen are made first. The statements below then find them already given to the line.
+  let left = MAX_KEYS_PER_RUN;
+  for (const item of items) if (item.from_keygen) left -= await makeKeys(env, item, left);
   const timestamp = nowIso();
   if (items.length) await env.DB.batch(items.flatMap((item) => deliveryStatements(env, item, timestamp)));
 }
@@ -66,12 +71,33 @@ export async function deliverWaiting(env, productId) {
   const items = await env.DB.prepare(
     `${DELIVERABLE} AND order_items.product_id = ? AND order_items.awaiting_stock = 1
        -- Orders for a length that has no keys must not hold up the others.
-       AND (product_delivery.uses_keys = 0 OR EXISTS (SELECT 1 FROM product_keys
+       AND (product_delivery.uses_keys = 0 OR product_delivery.key_source = 'keygen' OR EXISTS (SELECT 1 FROM product_keys
          WHERE product_id = order_items.product_id AND license = order_items.license AND order_item_id IS NULL))
      ORDER BY orders.created_at LIMIT 25`
   ).bind(productId).all();
   await deliverItems(env, items.results);
   return [...new Set(items.results.map((item) => item.order_id))];
+}
+
+/**
+ * Tries Keygen again for paid orders whose keys it couldn't make, at most once a minute for each. Visits to
+ * the store and the Dev page call it. Does nothing when no order is waiting for Keygen.
+ */
+export async function retryKeygen(env, request, waitUntil) {
+  const claimed = await env.DB.prepare(
+    `UPDATE keygen_keys SET tried_at = ?1 WHERE tried_at < ?2 AND (order_item_id, position) IN (
+       SELECT order_items.id, 0 FROM order_items JOIN orders ON orders.id = order_items.order_id
+         JOIN product_delivery ON product_delivery.product_id = order_items.product_id
+         JOIN keygen_keys AS first ON first.order_item_id = order_items.id AND first.position = 0
+        WHERE orders.state = 'paid' AND order_items.delivered_at IS NULL AND product_delivery.uses_keys = 1
+          AND product_delivery.key_source = 'keygen' ORDER BY first.tried_at LIMIT 5)
+     RETURNING order_item_id`
+  ).bind(nowIso(), new Date(Date.now() - 60_000).toISOString()).all();
+  if (!claimed.results.length) return;
+  const items = await env.DB.prepare(`${DELIVERABLE} AND order_items.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(claimed.results.map((row) => row.order_item_id))).all();
+  await deliverItems(env, items.results);
+  for (const orderId of new Set(items.results.map((item) => item.order_id))) waitUntil(messageCustomer(env, request, orderId));
 }
 
 /**

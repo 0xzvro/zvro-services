@@ -1,4 +1,5 @@
 import { LICENSES } from "../../../public/assets/js/licenses.js";
+import { keygenProblem, keygenReady, prepareProduct } from "../../_keygen.js";
 import { deliverWaiting, messageCustomer } from "../../_delivery.js";
 import { bool, error, json, licensePrices, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
@@ -14,6 +15,8 @@ async function setups(env, productId = "") {
   const [products, keys, waiting, prices] = await Promise.all([
     env.DB.prepare(
       `SELECT products.id AS productId, products.title, COALESCE(product_delivery.uses_keys, 0) AS usesKeys,
+              COALESCE(product_delivery.key_source, 'list') AS keySource,
+              COALESCE((SELECT keygen_id FROM keygen_products WHERE product_id = products.id), '') AS keygenId,
               COALESCE(product_delivery.download_url, '') AS downloadUrl,
               CASE WHEN product_delivery.file_key IS NULL THEN '' ELSE product_delivery.file_name END AS fileName,
               COALESCE(product_delivery.file_size, 0) AS fileSize
@@ -45,7 +48,7 @@ async function setups(env, productId = "") {
     }));
     const total = (name) => stock.reduce((sum, item) => sum + item[name], 0);
     return {
-      ...product, usesKeys: bool(product.usesKeys), usedKeys: total("usedKeys"), waiting: total("waiting"),
+      ...product, keySource: bool(product.usesKeys) ? product.keySource : "none", usedKeys: total("usedKeys"), waiting: total("waiting"),
       stock: stock.filter((item) => item.onSale || item.freeKeys || item.waiting),
     };
   });
@@ -55,12 +58,13 @@ async function setups(env, productId = "") {
 export async function onRequestGet({ request, env }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
-  return json({ products: await setups(env) });
+  const ready = keygenReady(env);
+  return json({ products: await setups(env), keygen: { ready, problem: ready ? await keygenProblem(env) : "" } });
 }
 
 /**
- * { productId, usesKeys, downloadUrl, keys: { "1w": ["…"] } } saves the setup, adds the keys, then serves
- * waiting orders. Keys are listed by license length, under "" for a product without lengths.
+ * { productId, keySource, downloadUrl, keys: { "1w": ["…"] } } saves the setup, adds the keys, then serves
+ * waiting orders. keySource is "none", "list" for the pasted keys, or "keygen". Keys are listed by license length, under "" for a product without lengths.
  */
 export async function onRequestPost({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
@@ -83,12 +87,29 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (keys.length > MAX_KEYS) return error(`Add up to ${MAX_KEYS} keys at a time.`);
   if (keys.some(({ key }) => key.length > MAX_KEY_LENGTH)) return error(`Each key can be up to ${MAX_KEY_LENGTH} characters. Put one key on each line.`);
 
+  const { keySource } = body;
+  if (!["none", "list", "keygen"].includes(keySource)) return error("Choose where the keys come from.");
+  if (keySource === "keygen") {
+    if (!keygenReady(env)) return error("Add the KEYGEN_TOKEN secret in Cloudflare first.", 409);
+    const prices = (await licensePrices(env))[productId];
+    try {
+      await prepareProduct(env, productId, prices ? prices.map((item) => item.license) : [""]);
+    } catch (cause) {
+      console.error("Keygen setup:", cause.message);
+      return error({
+        access: "Keygen refused the token. Check that it is an admin token of the right account.",
+        limit: "Your Keygen plan is full. Delete keys you don’t need in Keygen, or upgrade.",
+        unreachable: "Keygen didn’t answer. Try again in a minute.",
+      }[cause.reason] || "Keygen didn’t accept the setup. Save again, and check your Keygen account if it keeps happening.", 502);
+    }
+  }
+
   const timestamp = nowIso();
   const [, inserted] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO product_delivery (product_id, uses_keys, download_url, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(product_id) DO UPDATE SET uses_keys = excluded.uses_keys, download_url = excluded.download_url, updated_at = excluded.updated_at`
-    ).bind(productId, bool(body.usesKeys) ? 1 : 0, downloadUrl, timestamp),
+      `INSERT INTO product_delivery (product_id, uses_keys, key_source, download_url, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(product_id) DO UPDATE SET uses_keys = excluded.uses_keys, key_source = excluded.key_source, download_url = excluded.download_url, updated_at = excluded.updated_at`
+    ).bind(productId, keySource === "none" ? 0 : 1, keySource === "keygen" ? "keygen" : "list", downloadUrl, timestamp),
     // A key that was added before, used or not, is skipped, so it can't go out twice.
     env.DB.prepare(
       `INSERT INTO product_keys (product_id, license, key_value, created_at)

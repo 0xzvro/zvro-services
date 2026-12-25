@@ -1,7 +1,8 @@
-import { IS_AUTOMATIC, deliverItem, messageCustomer, withDelivery } from "../../_delivery.js";
+import { IS_AUTOMATIC, deliverItem, messageCustomer, retryKeygen, withDelivery } from "../../_delivery.js";
 import { COINS, coinsOnSale, formatUnits } from "../../_chains.js";
 import { checkPayments, confirmPaid, paymentView } from "../../_crypto.js";
 import { isEmailOnly } from "../../_accounts.js";
+import { setKeysActive } from "../../_keygen.js";
 import { emailReady } from "../../_email.js";
 import { bool, error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
@@ -9,6 +10,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
   if (coinsOnSale(env).length) waitUntil(checkPayments(env, request, waitUntil).catch(() => {}));
+  waitUntil(retryKeygen(env, request, waitUntil).catch((cause) => console.error("Keygen retry failed:", cause.message)));
   // Looks in every order, not only the latest ones: customer name, email, or the start of the order number.
   const search = text(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const orders = await env.DB.prepare(
@@ -24,7 +26,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const [items, payments, unmatched, totals] = await env.DB.batch([
     env.DB.prepare(
     `SELECT order_items.id, order_id, title, unit_amount_cents, quantity, delivery_details, delivered_at, awaiting_stock, discord_state,
-              EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND ${IS_AUTOMATIC}) AS automatic
+              EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND ${IS_AUTOMATIC}) AS automatic,
+              COALESCE((SELECT problem FROM keygen_keys WHERE order_item_id = order_items.id AND keygen_id IS NULL ORDER BY problem DESC LIMIT 1), '') AS keygen_problem
          FROM order_items WHERE order_id IN (SELECT value FROM json_each(?)) ORDER BY position`
     ).bind(ids),
     env.DB.prepare("SELECT * FROM crypto_payments WHERE order_id IN (SELECT value FROM json_each(?))").bind(ids),
@@ -63,7 +66,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
  * { action: "automatic", itemId }                 delivers from the product's keys and its file or link
  * { action: "message", itemId }                   sends the order's Discord message or email again
  * { action: "paid", orderId }                     confirms a crypto payment the store could not match
- * { action: "refunded", orderId, undo }          records a refund the owner made, or takes that back
+ * { action: "refunded", orderId, undo }          records a refund the owner made, or takes that back. Keygen keys go off or on with it
  * { action: "dismiss", coin, txid }               hides money that belongs to no order
  */
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -86,7 +89,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const [from, to] = bool(body.undo) ? ["refunded", "paid"] : ["paid", "refunded"];
     const changed = await env.DB.prepare("UPDATE orders SET state = ?, updated_at = ? WHERE id = ? AND state = ?")
       .bind(to, nowIso(), text(body.orderId, 80), from).run();
-    return changed.meta.changes ? json({ ok: true }) : error("This order has changed. Reload the page and look again.", 409);
+    if (changed.meta.changes) return json({ ok: true, keysChanged: await setKeysActive(env, text(body.orderId, 80), to === "paid") });
+    return error("This order has changed. Reload the page and look again.", 409);
   }
   if (body.action === "dismiss") {
     await env.DB.prepare("UPDATE crypto_transactions SET dismissed = 1 WHERE coin = ? AND txid = ? AND order_id IS NULL")
@@ -121,7 +125,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
   if (body.action === "automatic") {
     await deliverItem(env, id);
-    if (!(await read()).delivered_at) return error("There are not enough keys in stock for this order.", 409);
+    if (!(await read()).delivered_at) {
+      const waiting = await env.DB.prepare("SELECT 1 FROM keygen_keys WHERE order_item_id = ? AND keygen_id IS NULL").bind(id).first();
+      return error(waiting ? "Keygen didn’t make the key. The order below says why." : "There are not enough keys in stock for this order.", 409);
+    }
   } else if (body.action === "save") {
     const delivered = bool(body.delivered);
     if (!delivered && item.has_keys) return error("This order already has its keys, so it stays delivered.", 409);

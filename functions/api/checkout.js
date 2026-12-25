@@ -1,6 +1,7 @@
 import { LICENSES, withLicense } from "../../public/assets/js/licenses.js";
 import { coinsOnSale } from "../_chains.js";
 import { MAX_OPEN, openCount, startPayment, unitsFor } from "../_crypto.js";
+import { keygenProblem } from "../_keygen.js";
 import { canBuy, cardReady, error, getUser, json, nowIso, sameOrigin, siteUrl, text } from "../_shared.js";
 
 const MAX_LINES = 20;
@@ -67,7 +68,7 @@ export async function onRequestPost({ request, env }) {
 
   // One row for each cart line, with the price and stock of the length that was chosen.
   const found = await env.DB.prepare(
-    `SELECT products.*, product_delivery.uses_keys, chosen.key AS line, product_licenses.price_cents AS license_cents,
+    `SELECT products.*, product_delivery.uses_keys, product_delivery.key_source, chosen.key AS line, product_licenses.price_cents AS license_cents,
             EXISTS (SELECT 1 FROM product_licenses WHERE product_id = products.id) AS has_licenses,
             (SELECT COUNT(*) FROM product_keys WHERE product_id = products.id AND license = chosen.value ->> 'license' AND order_item_id IS NULL) AS free_keys
        FROM json_each(?) AS chosen
@@ -94,7 +95,9 @@ export async function onRequestPost({ request, env }) {
   if (unpriced) return error(`${unpriced.title} does not have a checkout price yet. Remove it to continue.`, 409);
   const blocked = lines.find((line) => !canBuy(line));
   if (blocked) return error(`${blocked.title} is unavailable right now. Remove it to continue.`, 409);
-  const short = lines.find((line) => line.uses_keys && Number(line.free_keys) < line.quantity);
+  const fromKeygen = lines.find((line) => line.uses_keys && line.key_source === "keygen");
+  if (fromKeygen && (await keygenProblem(env))) return error(`${fromKeygen.title} is out of stock. Remove it to continue.`, 409);
+  const short = lines.find((line) => line.uses_keys && line.key_source === "list" && Number(line.free_keys) < line.quantity);
   if (short) {
     const left = Number(short.free_keys);
     return error(left ? `Only ${left} of ${short.title} left in stock. Lower the quantity to continue.` : `${short.title} is out of stock. Remove it to continue.`, 409);
