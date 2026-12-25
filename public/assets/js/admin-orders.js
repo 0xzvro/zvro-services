@@ -1,0 +1,208 @@
+// The Automatic delivery and Orders panels on the Dev page. admin.js passes in its shared helpers.
+const byId = (id) => document.getElementById(id);
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+export function createOrderPanels({ el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction }) {
+  const form = byId("delivery-form");
+  let setups = [];
+  let orders = [];
+  let discordMessages = false;
+
+  /* Automatic delivery */
+
+  function describe(setup) {
+    const parts = [];
+    if (setup.usesKeys) parts.push(`${plural(setup.freeKeys, "key")} left, ${setup.usedKeys} given out`);
+    if (setup.downloadUrl) parts.push("Download link");
+    if (setup.waiting) parts.push(`${plural(setup.waiting, "paid order")} waiting for keys`);
+    return parts.join(" · ") || "Delivered by hand";
+  }
+  function setupPill(setup) {
+    if (setup.usesKeys && !setup.freeKeys) return pill("Out of keys", "error");
+    if (setup.usesKeys && setup.freeKeys < 5) return pill("Low stock", "warn");
+    return setup.usesKeys || setup.downloadUrl ? pill("Automatic", "on") : pill("By hand", "off");
+  }
+  function renderSetups() {
+    const list = byId("delivery-list");
+    list.replaceChildren(...setups.map((setup) => {
+      const row = el("article", "admin-row");
+      const main = el("div", "admin-row-main");
+      main.append(el("strong", "", setup.title), el("small", "", describe(setup)));
+      const actions = el("div", "admin-row-actions");
+      actions.append(button("Set up", "secondary", () => openSetup(setup), `Set up delivery for ${setup.title}`));
+      row.append(main, setupPill(setup), actions);
+      return row;
+    }));
+    if (!setups.length) list.append(empty("Add a product first, then choose what customers get when they buy it."));
+    setCount("delivery", setups.length);
+  }
+  function closeSetup() { form.reset(); form.hidden = true; show(byId("delivery-message"), ""); }
+  function openSetup(setup) {
+    form.reset(); form.hidden = false; notice("delivery", ""); show(byId("delivery-message"), "");
+    form.elements.productId.value = setup.productId;
+    form.elements.usesKeys.checked = setup.usesKeys;
+    form.elements.downloadUrl.value = setup.downloadUrl;
+    byId("delivery-form-title").textContent = `Delivery for ${setup.title}`;
+    byId("delivery-stock").textContent = `${plural(setup.freeKeys, "unused key")} in stock. A key that was added before is skipped.`;
+    byId("delivery-clear").hidden = !setup.freeKeys;
+    form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    form.elements.downloadUrl.focus({ preventScroll: true });
+  }
+  async function reload(kind, message) {
+    try { await refresh(); notice(kind, message); } catch { notice(kind, `${message} The list could not reload, so refresh the page.`, true); }
+  }
+
+  // Pasting keys nearly always means the product should use them.
+  form.elements.keys.addEventListener("input", () => { if (form.elements.keys.value.trim()) form.elements.usesKeys.checked = true; });
+  byId("delivery-cancel").addEventListener("click", closeSetup);
+  byId("delivery-clear").addEventListener("click", async () => {
+    const productId = form.elements.productId.value;
+    const setup = setups.find((item) => item.productId === productId);
+    if (!(await confirmAction(`Remove ${plural(setup.freeKeys, "unused key")}?`, `This empties the stock for ${setup.title}. Keys that customers already have stay on their profiles.`, "Remove keys"))) return;
+    try { await remove("/api/admin/delivery", { productId }); } catch (error) { show(byId("delivery-message"), error.message, true); return; }
+    closeSetup();
+    await reload("delivery", "Unused keys removed.");
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    const message = byId("delivery-message");
+    const productId = form.elements.productId.value;
+    const body = {
+      productId,
+      usesKeys: form.elements.usesKeys.checked,
+      downloadUrl: form.elements.downloadUrl.value.trim(),
+      keys: form.elements.keys.value.split(/\r?\n/).map((key) => key.trim()).filter(Boolean),
+    };
+    submit.disabled = true;
+    show(message, "Saving…");
+    try {
+      let result = await post("/api/admin/delivery", body);
+      const { added, skipped } = result;
+      let delivered = result.delivered;
+      // Waiting orders are served in groups, so carry on while there are more and keys are left for them.
+      while (result.delivered && result.waiting) {
+        result = await post("/api/admin/delivery", { ...body, keys: [] });
+        delivered += result.delivered;
+      }
+      closeSetup();
+      const parts = ["Delivery saved."];
+      if (added) parts.push(`${plural(added, "key")} added.`);
+      if (skipped) parts.push(`${plural(skipped, "key")} skipped because ${skipped === 1 ? "it was" : "they were"} added before.`);
+      if (delivered) parts.push(`${plural(delivered, "waiting order")} delivered.`);
+      if (result.waiting) parts.push(`${plural(result.waiting, "order")} still waiting for keys.`);
+      await reload("delivery", parts.join(" "));
+    } catch (error) { show(message, error.message, true); } finally { submit.disabled = false; }
+  });
+
+  /* Orders */
+
+  const needsDelivery = (order) => order.state === "paid" && order.items.some((item) => !item.delivered_at);
+
+  function handForm(item) {
+    const box = el("form", "order-hand");
+    box.hidden = true;
+    const label = el("label", "field", item.delivered_at ? "What the customer sees" : "What to show the customer");
+    const details = el("textarea", "input");
+    details.maxLength = 4000;
+    details.value = item.delivery_details;
+    details.placeholder = "A key, a link, or a note such as: Sent to you on Discord";
+    label.append(details);
+    const save = el("button", "page-button small", item.delivered_at ? "Save" : "Mark as delivered");
+    save.type = "submit";
+    const message = el("span", "admin-message");
+    message.setAttribute("role", "status");
+    const actions = el("div", "form-actions");
+    actions.append(save);
+    const send = async (delivered, done) => {
+      save.disabled = true;
+      show(message, "Saving…");
+      try {
+        await post("/api/admin/orders", { action: "save", itemId: item.id, details: details.value, delivered });
+        await reload("order", done);
+      } catch (error) { show(message, error.message, true); save.disabled = false; }
+    };
+    if (item.delivered_at && !item.keys.length) actions.append(button("Mark as not delivered", "secondary", () => send(false, `${item.title} is marked as not delivered.`)));
+    actions.append(message);
+    box.append(label, actions);
+    box.addEventListener("submit", (event) => { event.preventDefault(); void send(true, item.delivered_at ? "Delivery details saved." : `${item.title} marked as delivered.`); });
+    return box;
+  }
+
+  async function act(control, body, done) {
+    control.disabled = true;
+    try { await post("/api/admin/orders", body); await reload("order", done); } catch (error) { notice("order", error.message, true); control.disabled = false; }
+  }
+
+  function describeLine(item) {
+    if (!item.delivered_at) return item.awaiting_stock ? "Waiting for keys. Add stock under Automatic delivery." : "Not delivered";
+    const parts = [`Delivered ${shortDate(item.delivered_at)}`];
+    if (item.keys.length) parts.push(plural(item.keys.length, "key"));
+    if (item.discord_state === "sent") parts.push("Sent on Discord");
+    if (item.discord_state === "failed") parts.push("Discord message failed");
+    if (item.discord_state === "sending") parts.push("Discord message not confirmed");
+    return parts.join(" · ");
+  }
+
+  function orderLine(order, item) {
+    const line = el("li", "order-line");
+    const main = el("div", "admin-row-main");
+    main.append(el("strong", "", item.quantity > 1 ? `${item.title} × ${item.quantity}` : item.title));
+    if (order.state === "paid") main.append(el("small", "", describeLine(item)));
+    line.append(main);
+    if (order.state !== "paid") return line;
+    const actions = el("div", "admin-row-actions");
+    const hand = handForm(item);
+    if (!item.delivered_at && item.automatic) {
+      const send = button("Deliver now", "", () => act(send, { action: "automatic", itemId: item.id }, `${item.title} delivered.`), `Deliver ${item.title} automatically`);
+      actions.append(send);
+    }
+    if (discordMessages && order.discord_id && ["failed", "sending"].includes(item.discord_state)) {
+      const again = button("Message again", "secondary", () => act(again, { action: "message", itemId: item.id }, "Discord message sent."), `Send the Discord message for ${item.title} again`);
+      actions.append(again);
+    }
+    const toggle = button(item.delivered_at ? "Edit" : "Deliver by hand", "secondary", () => {
+      hand.hidden = !hand.hidden;
+      toggle.setAttribute("aria-expanded", String(!hand.hidden));
+      if (!hand.hidden) hand.querySelector("textarea").focus();
+    }, `${item.delivered_at ? "Edit delivery of" : "Deliver by hand:"} ${item.title}`);
+    toggle.setAttribute("aria-expanded", "false");
+    actions.append(toggle);
+    line.append(actions, hand);
+    return line;
+  }
+
+  function orderRow(order) {
+    const row = el("article", "order-row");
+    const head = el("div", "order-row-head");
+    const main = el("div", "admin-row-main");
+    main.append(el("strong", "", order.username || order.customer_email || "Customer not recorded"),
+      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username ? order.customer_email : ""].filter(Boolean).join(" · ")));
+    const tone = { paid: "on", failed: "error", pending: "warn" }[order.state] || "off";
+    head.append(main, el("span", "admin-price", money(order.amount_cents, order.currency)),
+      needsDelivery(order) ? pill("To deliver", "warn") : pill(order.state, tone));
+    const lines = el("ul", "order-lines");
+    lines.append(...order.items.map((item) => orderLine(order, item)));
+    row.append(head, lines);
+    return row;
+  }
+  function renderOrders() {
+    const onlyOpen = byId("orders-open").checked;
+    const shown = onlyOpen ? orders.filter(needsDelivery) : orders;
+    const list = byId("order-list");
+    list.replaceChildren(...shown.map(orderRow));
+    if (!shown.length) list.append(empty(onlyOpen ? "Every paid order has been delivered." : "No orders have come through yet."));
+    setCount("order", orders.length);
+  }
+  byId("orders-open").addEventListener("change", renderOrders);
+
+  async function refresh() {
+    const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request("/api/admin/orders")]);
+    setups = delivery.products; orders = recent.orders; discordMessages = recent.discordMessages;
+    byId("discord-state").textContent = discordMessages
+      ? "Discord messages are on. Customers also get their delivery as a direct message."
+      : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.";
+    renderSetups(); renderOrders();
+  }
+  return { refresh };
+}
