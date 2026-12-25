@@ -169,6 +169,7 @@ functions/
   api/status.js                 Public status endpoint
   api/auth/discord/start.js     OAuth start
   api/auth/discord/callback.js  OAuth callback and role check
+  _accounts.js                  Linking Discord and email to one account
   _email.js                     Sends codes and orders through Resend
   api/auth/email/start.js       Sends a sign-in code, with limits
   api/auth/email/verify.js      Checks the code and signs in
@@ -210,7 +211,7 @@ vite.config.js                  Multi-page Vite build input/output
 
 `migrations/0004_home_hero.sql` adds `home_hero`, one optional row with the home page's top section as edited on the Dev page. With no row, the text and artwork in `public/index.html` are shown. `functions/index.js` puts the saved version into the page on the server, and `functions/api/admin/home.js` (GET, POST, DELETE, admins only) reads, saves and resets it. The editor is `public/assets/js/admin-home.js`; it repeats the original text, so change it together with `index.html`.
 
-`migrations/0005_email_sign_in.sql` adds `users.email` and `email_codes`. See Email login below.
+`migrations/0005_email_sign_in.sql` adds `users.email` and `email_codes`, and `0006_linked_sign_in.sql` adds `email_logins` and `sessions.method`. See Email login below.
 
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
@@ -228,8 +229,11 @@ OAuth begins at `/api/auth/discord/start` and returns to `/api/auth/discord/call
 
 Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/auth/email/start` sends a 6-digit code through Resend, and `/api/auth/email/verify` signs the customer in and creates the account the first time.
 
-- An email account's `users.discord_id` is `email:<uuid>`, so sessions and orders work the same way for both kinds. `users.email` is set only on email accounts, and the table refuses an email account that is an admin.
-- Discord and email accounts are never merged, even if the addresses look the same.
+- An account with only an email has `email:<uuid>` in `users.discord_id`, so sessions and orders work the same way for both kinds. `users.email` is only read for accounts made before migration 0006.
+- One account can have both. `email_logins` (migration 0006) says which account an address opens, and `functions/_accounts.js` holds the rules. Accounts are linked only from the account page, after the customer proves both: a Discord session plus an emailed code, or an email session plus a Discord sign-in. A matching address alone never links anything.
+- An account with Discord always has the Discord id in `users.discord_id`. If the email already had its own account, its orders move to the Discord account and the email account ends. An address or Discord account that is already linked elsewhere is refused.
+- `/api/auth/unlink` removes the way that is not in use now, so the customer always keeps one that works. Orders stay.
+- `sessions.method` records how each session was opened. An admin who signs in by email gets a customer session; the Dev page needs a Discord one.
 - A code works once, for 10 minutes, only in the browser that asked for it, with 5 tries. The database keeps only hashes of it.
 - Limits: one code each 30 seconds, 5 an hour and 10 a day per address; 8 an hour and 20 a day per network; `EMAIL_DAILY_CODES` (80) a day in total, so that some of Resend's free 100 a day are left for orders. Raise it in `wrangler.toml` after upgrading Resend. `email_codes` holds addresses and network addresses for these limits, and rows older than a day are deleted when the next code is sent.
 - Email sessions last 7 days. Discord sessions keep `ADMIN_SESSION_TTL_SECONDS`.
@@ -239,7 +243,7 @@ Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/
 
 A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
 
-When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, a Discord customer also gets a direct message, and an email customer gets an email if `RESEND_API_KEY` is set. If that fails, the Dev page shows it and the profile still has everything.
+When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message if they have Discord, and an email if they have an email and `RESEND_API_KEY` is set. If neither arrives, the Dev page shows it and the profile still has everything.
 
 The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
 
@@ -252,7 +256,8 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/auth/discord/start` | GET | Begins Discord OAuth |
 | `/api/auth/discord/callback` | GET | Handles Discord callback, membership/admin check, creates session |
 | `/api/auth/email/start` | POST | Sends a sign-in code by email |
-| `/api/auth/email/verify` | POST | Checks the code, creates session |
+| `/api/auth/email/verify` | POST | Checks the code, then creates a session or adds the email to a Discord account |
+| `/api/auth/unlink` | POST | Removes one of two ways to sign in |
 | `/api/auth/me` | GET | Returns current user/admin state |
 | `/api/auth/logout` | POST | Deletes the current session |
 | `/api/admin/catalog` | GET | Admin catalog and user context |
