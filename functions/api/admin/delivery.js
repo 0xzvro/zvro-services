@@ -6,6 +6,8 @@ const MAX_KEY_LENGTH = 500;
 
 const SUMMARY = `SELECT products.id AS productId, products.title, COALESCE(product_delivery.uses_keys, 0) AS usesKeys,
     COALESCE(product_delivery.download_url, '') AS downloadUrl,
+    CASE WHEN product_delivery.file_key IS NULL THEN '' ELSE product_delivery.file_name END AS fileName,
+    COALESCE(product_delivery.file_size, 0) AS fileSize,
     (SELECT COUNT(*) FROM product_keys WHERE product_id = products.id AND order_item_id IS NULL) AS freeKeys,
     (SELECT COUNT(*) FROM product_keys WHERE product_id = products.id AND order_item_id IS NOT NULL) AS usedKeys,
     (SELECT COUNT(*) FROM order_items JOIN orders ON orders.id = order_items.order_id

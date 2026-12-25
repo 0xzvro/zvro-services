@@ -67,3 +67,22 @@
 .order-line .admin-row-main { flex: 1 1 14rem; }
 .order-line .admin-row-actions { flex-wrap: wrap; }
 .order-hand { flex: 1 1 100%; }
+
+/* Download files */
+.order-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.order-file span { min-width: 0; color: var(--color-text-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.delivery-file { justify-items: start; }
+.delivery-file .input { padding: .3125rem; cursor: pointer; }
+.delivery-file .input::file-selector-button {
+  min-height: 2rem; margin-right: var(--space-3); padding-inline: var(--space-3);
+  border: 0; border-radius: calc(var(--radius-sm) - 4px);
+  background: var(--color-surface-3); color: var(--color-text); font: var(--weight-bold) var(--text-sm) var(--font-sans); cursor: pointer;
+}
+.delivery-file .input:disabled { opacity: .5; }
+#delivery-file-current { color: var(--color-text); overflow-wrap: anywhere; }
+.delivery-link { display: grid; gap: var(--space-2); }
+.delivery-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); width: 100%; font-variant-numeric: tabular-nums; }
+.delivery-progress progress { flex: 1 1 12rem; height: .5rem; border: 0; border-radius: var(--radius-full); overflow: hidden; background: var(--color-surface-3); accent-color: var(--color-accent-soft); appearance: none; }
+.delivery-progress progress::-webkit-progress-bar { background: var(--color-surface-3); }
+.delivery-progress progress::-webkit-progress-value { background: var(--color-accent-soft); }
+.delivery-progress progress::-moz-progress-bar { background: var(--color-accent-soft); }

@@ -7,7 +7,7 @@ const FREE_KEYS = "SELECT COUNT(*) FROM product_keys WHERE product_id = ?2 AND o
 const IS_PAID = "(SELECT orders.state FROM orders JOIN order_items ON order_items.order_id = orders.id WHERE order_items.id = ?1) = 'paid'";
 
 /**
- * Delivers one line of a paid order from the product's key stock and download link.
+ * Delivers one line of a paid order from the product's key stock and its file or download link.
  * Safe to run twice or at the same time: both statements run in one transaction, a line
  * gets all of its keys or none, and a line that already has keys gets no more.
  */
@@ -34,13 +34,16 @@ function deliveryStatements(env, item, timestamp) {
   ];
 }
 
-// Only products with a key or a link set up are delivered automatically.
+/** Whether a product_delivery row has something to hand out by itself. */
+export const IS_AUTOMATIC = "(product_delivery.uses_keys = 1 OR product_delivery.download_url <> '' OR product_delivery.file_key IS NOT NULL)";
+
+// Only products with a key, a file or a link set up are delivered automatically.
 const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.quantity
   FROM order_items
   JOIN orders ON orders.id = order_items.order_id
   JOIN product_delivery ON product_delivery.product_id = order_items.product_id
  WHERE orders.state = 'paid' AND order_items.delivered_at IS NULL
-   AND (product_delivery.uses_keys = 1 OR product_delivery.download_url <> '')`;
+   AND ${IS_AUTOMATIC}`;
 
 async function deliverItems(env, items) {
   const timestamp = nowIso();
@@ -66,22 +69,31 @@ export async function deliverWaiting(env, productId) {
   return [...new Set(items.results.map((item) => item.order_id))];
 }
 
-/** Adds the keys and the current download link to delivered lines. Every other line gets none. */
-export async function withDelivery(env, items) {
+/**
+ * Adds the keys and the current download to delivered lines. Every other line gets none.
+ * An uploaded file becomes a link to /api/download, which checks the customer each time; site is
+ * put in front of it for messages that are read outside the store.
+ */
+export async function withDelivery(env, items, site = "") {
   const ids = JSON.stringify(items.map((item) => item.id));
   const [keys, links] = await env.DB.batch([
     env.DB.prepare("SELECT order_item_id, key_value FROM product_keys WHERE order_item_id IN (SELECT value FROM json_each(?)) ORDER BY id").bind(ids),
     env.DB.prepare(
-      `SELECT order_items.id, product_delivery.download_url FROM order_items
+      `SELECT order_items.id, download_url, file_key IS NOT NULL AS has_file, file_name, file_size FROM order_items
          JOIN product_delivery ON product_delivery.product_id = order_items.product_id
         WHERE order_items.id IN (SELECT value FROM json_each(?))`
     ).bind(ids),
   ]);
-  return items.map((item) => ({
-    ...item,
-    keys: item.delivered_at ? keys.results.filter((key) => key.order_item_id === item.id).map((key) => key.key_value) : [],
-    downloadUrl: (item.delivered_at && links.results.find((link) => link.id === item.id)?.download_url) || "",
-  }));
+  return items.map((item) => {
+    const link = item.delivered_at ? links.results.find((row) => row.id === item.id) : null;
+    return {
+      ...item,
+      keys: item.delivered_at ? keys.results.filter((key) => key.order_item_id === item.id).map((key) => key.key_value) : [],
+      downloadUrl: link?.has_file ? `${site}/api/download/${item.id}` : link?.download_url || "",
+      fileName: link?.has_file ? link.file_name : "",
+      fileSize: link?.has_file ? Number(link.file_size) : 0,
+    };
+  });
 }
 
 function messageFor(items, profileUrl) {
@@ -135,8 +147,9 @@ export async function messageCustomer(env, request, orderId, { again = false } =
   if (!claimed.results.length) return "off";
   let outcome = "failed";
   try {
-    const items = await withDelivery(env, claimed.results);
-    const profileUrl = `${siteUrl(env, request)}/account.html`;
+    const site = siteUrl(env, request);
+    const items = await withDelivery(env, claimed.results, site);
+    const profileUrl = `${site}/account.html`;
     const sendDiscord = async () => {
       const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
       await discord(env, `/channels/${channel.id}/messages`, {

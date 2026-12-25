@@ -110,7 +110,7 @@ This page is referred to in the product as the **Dev page**. It is protected by 
 1. **Categories** — create, edit, delete, sort, show/hide; fields include title, slug, description, image, order, visibility.
 2. **Products** — create, edit, delete, assign category, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
 3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts and deletes incident updates.
-4. **Automatic delivery** — per product: a download link and a stock of keys, one given out per unit sold.
+4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys, one given out per unit sold.
 5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
@@ -206,7 +206,7 @@ vite.config.js                  Multi-page Vite build input/output
 `migrations/0003_order_items_and_delivery.sql` adds:
 
 - `order_items`: each product in an order with the title, price and quantity it was sold at, and its delivery.
-- `product_delivery`: whether a product gives out keys, and its download link.
+- `product_delivery`: whether a product gives out keys, and its download link or, since `0007_product_files.sql`, its uploaded file.
 - `product_keys`: key stock. A key with an `order_item_id` belongs to that customer and is never given out again.
 
 `migrations/0004_home_hero.sql` adds `home_hero`, one optional row with the home page's top section as edited on the Dev page. With no row, the text and artwork in `public/index.html` are shown. `functions/index.js` puts the saved version into the page on the server, and `functions/api/admin/home.js` (GET, POST, DELETE, admins only) reads, saves and resets it. The editor is `public/assets/js/admin-home.js`; it repeats the original text, so change it together with `index.html`.
@@ -220,6 +220,12 @@ The migration seeds R6/Rust/HWID and three `unknown` status components. Existing
 ### R2 artwork and PSD workflow
 
 The admin artwork control accepts PNG, JPEG, and WebP. It also advertises PSD in the UI workflow. `admin.js` uses the `ag-psd` package in the browser to read the PSD’s merged canvas and create a WebP preview. The upload endpoint stores the preview and original source in R2. The public media endpoint serves the preview image, while the original PSD stays in the private bucket. If a PSD has no merged preview, the UI reports an error and asks for a flattened image export. Don’t claim that a full layered PSD editor exists: upload stores the original file and makes a preview; editing layers still requires a design application.
+
+### Product files
+
+The Dev page uploads a product's download file with `assets/js/admin-files.js` and `/api/admin/files`. The browser sends it in 10 MB parts, because Cloudflare refuses requests over 100 MB, and R2 joins them. The largest file is 2 GB, set in both of those files. Files are stored in the private bucket under `file-…`, which `/api/media` refuses to serve.
+
+Customers download through `/api/download/<order item id>`. On every request it checks that the signed-in customer owns that order line, and that it is paid and delivered. Signed-out visitors go to the account page, which starts the download after they sign in. Replacing the file deletes the old one, and earlier buyers get the new one. If a product has both a file and a link, the file is used.
 
 ### Discord login and admin access
 
@@ -243,7 +249,7 @@ Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/
 
 A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
 
-When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message if they have Discord, and an email if they have an email and `RESEND_API_KEY` is set. If neither arrives, the Dev page shows it and the profile still has everything.
+When an order is paid, `functions/_delivery.js` gives each product its keys and download in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with no keys, file or link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message if they have Discord, and an email if they have an email and `RESEND_API_KEY` is set. If neither arrives, the Dev page shows it and the profile still has everything.
 
 The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
 
@@ -269,6 +275,8 @@ The success page is not itself payment verification. Never place Stripe keys or 
 | `/api/admin/orders` | GET | Recent orders for admin |
 | `/api/admin/orders` | POST | Deliver by hand, deliver from stock, or resend the Discord message or email |
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
+| `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
+| `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
 | `/api/orders` | GET | The signed-in customer’s own orders |
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |

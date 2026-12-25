@@ -1,3 +1,6 @@
+import { uploadFile } from "./admin-files.js";
+import { fileSize } from "./file-size.js";
+
 // The Automatic delivery and Orders panels on the Dev page. admin.js passes in its shared helpers.
 const byId = (id) => document.getElementById(id);
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -13,14 +16,15 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
   function describe(setup) {
     const parts = [];
     if (setup.usesKeys) parts.push(`${plural(setup.freeKeys, "key")} left, ${setup.usedKeys} given out`);
-    if (setup.downloadUrl) parts.push("Download link");
+    if (setup.fileName) parts.push(`${setup.fileName}, ${fileSize(setup.fileSize)}`);
+    else if (setup.downloadUrl) parts.push("Download link");
     if (setup.waiting) parts.push(`${plural(setup.waiting, "paid order")} waiting for keys`);
     return parts.join(" · ") || "Delivered by hand";
   }
   function setupPill(setup) {
     if (setup.usesKeys && !setup.freeKeys) return pill("Out of keys", "error");
     if (setup.usesKeys && setup.freeKeys < 5) return pill("Low stock", "warn");
-    return setup.usesKeys || setup.downloadUrl ? pill("Automatic", "on") : pill("By hand", "off");
+    return setup.usesKeys || setup.downloadUrl || setup.fileName ? pill("Automatic", "on") : pill("By hand", "off");
   }
   function renderSetups() {
     const list = byId("delivery-list");
@@ -36,21 +40,82 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     if (!setups.length) list.append(empty("Add a product first, then choose what customers get when they buy it."));
     setCount("delivery", setups.length);
   }
+  function showFile(setup) {
+    const current = byId("delivery-file-current");
+    current.hidden = !setup.fileName;
+    current.textContent = setup.fileName ? `Now: ${setup.fileName}, ${fileSize(setup.fileSize)}. Choose another file to replace it.` : "";
+    byId("delivery-file-remove").hidden = !setup.fileName;
+    // The file is used instead of a link, so only one of them is on screen.
+    byId("delivery-link").hidden = Boolean(setup.fileName);
+  }
   function closeSetup() { form.reset(); form.hidden = true; show(byId("delivery-message"), ""); }
   function openSetup(setup) {
     form.reset(); form.hidden = false; notice("delivery", ""); show(byId("delivery-message"), "");
     form.elements.productId.value = setup.productId;
     form.elements.usesKeys.checked = setup.usesKeys;
     form.elements.downloadUrl.value = setup.downloadUrl;
+    showFile(setup); show(byId("delivery-file-message"), "");
     byId("delivery-form-title").textContent = `Delivery for ${setup.title}`;
     byId("delivery-stock").textContent = `${plural(setup.freeKeys, "unused key")} in stock. A key that was added before is skipped.`;
     byId("delivery-clear").hidden = !setup.freeKeys;
     form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-    form.elements.downloadUrl.focus({ preventScroll: true });
+    byId("delivery-file").focus({ preventScroll: true });
   }
   async function reload(kind, message) {
     try { await refresh(); notice(kind, message); } catch { notice(kind, `${message} The list could not reload, so refresh the page.`, true); }
   }
+
+  /* Download file */
+
+  let uploading = null;
+  const picker = byId("delivery-file");
+  const fileMessage = byId("delivery-file-message");
+  /** Reads the stock again without closing the form or touching what is typed in it. */
+  async function fileChanged(productId, message) {
+    show(fileMessage, message);
+    try { await refresh(); } catch { show(fileMessage, `${message} The list could not reload, so refresh the page.`, true); return; }
+    const setup = setups.find((item) => item.productId === productId);
+    if (setup && form.elements.productId.value === productId) showFile(setup);
+  }
+  function setUploading(controller) {
+    uploading = controller;
+    byId("delivery-progress").hidden = !controller;
+    // Saving, closing or opening another product now would leave the upload without its form.
+    picker.disabled = Boolean(controller);
+    byId("delivery-file-remove").disabled = Boolean(controller);
+    form.querySelectorAll(".form-actions button").forEach((item) => { item.disabled = Boolean(controller); });
+    byId("delivery-list").inert = Boolean(controller);
+  }
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    if (!file || uploading) return;
+    const productId = form.elements.productId.value;
+    const controller = new AbortController();
+    const progress = (sent) => {
+      const percent = Math.floor((sent / (file.size || 1)) * 100);
+      byId("delivery-bar").value = percent;
+      byId("delivery-sent").textContent = sent < file.size ? `${percent}%, ${fileSize(sent)} of ${fileSize(file.size)}` : "Finishing…";
+    };
+    setUploading(controller);
+    show(fileMessage, `Uploading ${file.name}. Keep this page open.`);
+    progress(0);
+    let problem;
+    try { await uploadFile(productId, file, { signal: controller.signal, onProgress: progress }); } catch (error) { problem = error; }
+    setUploading(null);
+    // Lets the same file be chosen again after a failure.
+    picker.value = "";
+    if (problem) show(fileMessage, problem.message, !controller.signal.aborted);
+    else await fileChanged(productId, `${file.name} uploaded. Customers get it from now on.`);
+  });
+  byId("delivery-stop").addEventListener("click", () => uploading?.abort());
+  window.addEventListener("beforeunload", (event) => { if (uploading) event.preventDefault(); });
+  byId("delivery-file-remove").addEventListener("click", async () => {
+    const productId = form.elements.productId.value;
+    const setup = setups.find((item) => item.productId === productId);
+    if (!(await confirmAction(`Remove ${setup.fileName}?`, "Customers who already bought this product won’t be able to download it any more. To give them a new version, choose another file instead.", "Remove file"))) return;
+    try { await remove("/api/admin/files", { productId }); } catch (error) { show(fileMessage, error.message, true); return; }
+    await fileChanged(productId, "File removed.");
+  });
 
   // Pasting keys nearly always means the product should use them.
   form.elements.keys.addEventListener("input", () => { if (form.elements.keys.value.trim()) form.elements.usesKeys.checked = true; });

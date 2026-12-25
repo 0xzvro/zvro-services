@@ -115,14 +115,25 @@
       </section>
       <section class="admin-panel" id="delivery" aria-labelledby="delivery-title">
         <div class="admin-toolbar"><h2 id="delivery-title">Automatic delivery</h2></div>
-        <p class="admin-hint">Once Stripe confirms a payment, the customer gets the product’s key and download link on their profile.</p>
+        <p class="admin-hint">Once Stripe confirms a payment, the customer gets the product’s key and download on their profile.</p>
         <p class="admin-hint" id="discord-state"></p>
         <p class="admin-message" data-notice="delivery" role="status"></p>
         <form class="admin-form" id="delivery-form" aria-labelledby="delivery-form-title" hidden>
           <h3 class="full" id="delivery-form-title">Delivery</h3>
           <input type="hidden" name="productId">
-          <label class="field full">Download link<input class="input" name="downloadUrl" type="url" maxlength="2000" pattern="https://.+" title="A full address that starts with https://" placeholder="https://" autocapitalize="none" spellcheck="false" aria-describedby="delivery-link-hint"></label>
-          <p class="admin-hint full" id="delivery-link-hint">Every buyer of this product gets the same link. Change it here and past buyers see the new one too. Leave it empty if there is nothing to download.</p>
+          <div class="field full delivery-file">
+            <label for="delivery-file">Download file</label>
+            <p id="delivery-file-current" hidden></p>
+            <input class="input" id="delivery-file" type="file" aria-describedby="delivery-file-hint">
+            <p class="admin-hint" id="delivery-file-hint">Any type, up to 2 GB. It uploads as soon as you choose it. Only customers who bought this product can download it, and they always get the newest version.</p>
+            <div class="delivery-progress" id="delivery-progress" hidden><progress id="delivery-bar" max="100" value="0" aria-label="Upload progress"></progress><span id="delivery-sent"></span><button class="page-button secondary small" id="delivery-stop" type="button">Cancel upload</button></div>
+            <p class="admin-message" id="delivery-file-message" role="status"></p>
+            <button class="page-button danger small" id="delivery-file-remove" type="button" hidden>Remove file</button>
+          </div>
+          <div class="full delivery-link" id="delivery-link">
+            <label class="field">Or a download link<input class="input" name="downloadUrl" type="url" maxlength="2000" pattern="https://.+" title="A full address that starts with https://" placeholder="https://" autocapitalize="none" spellcheck="false" aria-describedby="delivery-link-hint"></label>
+            <p class="admin-hint" id="delivery-link-hint">Use this for a file that is hosted somewhere else. Anyone who has the link can open it. Leave it empty if there is nothing to download.</p>
+          </div>
           <label class="admin-check full"><input name="usesKeys" type="checkbox"><span>Give a key with each purchase<small>The product shows as out of stock when the keys run out.</small></span></label>
           <label class="field full">Add keys, one on each line<textarea class="input" name="keys" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="delivery-stock"></textarea></label>
           <p class="admin-hint full" id="delivery-stock"></p>

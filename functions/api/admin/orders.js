@@ -1,4 +1,4 @@
-import { deliverItem, messageCustomer, withDelivery } from "../../_delivery.js";
+import { IS_AUTOMATIC, deliverItem, messageCustomer, withDelivery } from "../../_delivery.js";
 import { isEmailOnly } from "../../_accounts.js";
 import { emailReady } from "../../_email.js";
 import { bool, error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
@@ -16,7 +16,7 @@ export async function onRequestGet({ request, env }) {
     ),
     env.DB.prepare(
       `SELECT order_items.id, order_id, title, unit_amount_cents, quantity, delivery_details, delivered_at, awaiting_stock, discord_state,
-              EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND (uses_keys = 1 OR download_url <> '')) AS automatic
+              EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND ${IS_AUTOMATIC}) AS automatic
          FROM order_items WHERE order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 100) ORDER BY position`
     ),
   ]);
@@ -30,7 +30,7 @@ export async function onRequestGet({ request, env }) {
 
 /**
  * { action: "save", itemId, details, delivered }  records a delivery made by hand
- * { action: "automatic", itemId }                 delivers from the product's keys and link
+ * { action: "automatic", itemId }                 delivers from the product's keys and its file or link
  * { action: "message", itemId }                   sends the order's Discord message or email again
  */
 export async function onRequestPost({ request, env, waitUntil }) {

@@ -37,8 +37,8 @@ export async function onRequestGet({ request, env }) {
         quantity: Number(item.quantity),
         deliveredAt: item.delivered_at,
         ...(paid.has(order.id) && item.delivered_at
-          ? { keys: item.keys, downloadUrl: item.downloadUrl, details: item.delivery_details }
-          : { keys: [], downloadUrl: "", details: "" }),
+          ? { keys: item.keys, downloadUrl: item.downloadUrl, fileName: item.fileName, fileSize: item.fileSize, details: item.delivery_details }
+          : { keys: [], downloadUrl: "", fileName: "", fileSize: 0, details: "" }),
       })),
     })),
   });

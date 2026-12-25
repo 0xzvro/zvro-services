@@ -174,6 +174,28 @@ function takeReturnToCart() {
   } catch { return false; }
 }
 
+/** Remembers a download from an email or message, because signing in with Discord leaves this page. */
+function keepDownload() {
+  const wanted = new URLSearchParams(location.search).get("download");
+  if (!wanted) return "";
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (wanted === "unavailable") return "That download isn’t available on this account. If you bought it with another sign-in, use that one.";
+  try { if (/^[\w-]{1,80}$/.test(wanted)) sessionStorage.setItem("zvro-download", wanted); } catch { /* They can download it from their orders. */ }
+  return "";
+}
+
+function wantsDownload() {
+  try { return Boolean(sessionStorage.getItem("zvro-download")); } catch { return false; }
+}
+
+function takeDownload() {
+  try {
+    const wanted = sessionStorage.getItem("zvro-download");
+    sessionStorage.removeItem("zvro-download");
+    return wanted || "";
+  } catch { return ""; }
+}
+
 /** Reads and clears the result that connecting Discord leaves in the address. */
 function takeLinkResult() {
   const result = LINK_RESULTS[new URLSearchParams(location.search).get("link")] || "";
@@ -189,15 +211,21 @@ async function load(message = "") {
     if (!response.ok) throw new Error(`Account request failed: ${response.status}`);
     const { user, emailSignIn } = await response.json();
     if (user) {
+      const download = takeDownload();
+      if (download) {
+        // The answer is a file, so this page stays open.
+        location.assign(`/api/download/${encodeURIComponent(download)}`);
+        notice.textContent = "Your download is starting. You can also get it from your orders below.";
+      }
       // The cart asked for this sign-in, so carry on there.
-      if (takeReturnToCart()) { location.replace("/cart.html"); return; }
+      if (takeReturnToCart() && !download) { location.replace("/cart.html"); return; }
       showUser(user, emailSignIn);
       void showOrders(document.querySelector("#account-orders"));
     } else if (emailSignIn) {
-      lede.textContent = "Sign in to see your orders, keys and downloads.";
+      lede.textContent = wantsDownload() ? "Sign in to get your download." : "Sign in to see your orders, keys and downloads.";
       card.replaceChildren(...signInPanel(() => void load()));
     } else {
-      lede.textContent = "Sign in to see your account.";
+      lede.textContent = wantsDownload() ? "Sign in to get your download." : "Sign in to see your account.";
       showNotice("You’re signed out", "Zvro Services uses your Discord account, so there’s no separate password.",
         link("/api/auth/discord/start", "button", "Sign in with Discord"));
     }
@@ -232,4 +260,4 @@ logout.addEventListener("click", async () => {
   }
 });
 
-void load(takeLinkResult());
+void load(keepDownload() || takeLinkResult());

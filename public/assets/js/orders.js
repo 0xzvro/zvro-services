@@ -1,4 +1,6 @@
 // Past orders on the account page.
+import { fileSize } from "./file-size.js";
+
 const el = (tag, className, ...children) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -54,10 +56,15 @@ function delivery(item, state) {
   if (item.downloadUrl) {
     const link = el("a", "button small", "Download");
     link.href = item.downloadUrl;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.setAttribute("aria-label", `Download ${item.title} (opens in a new tab)`);
-    parts.push(link);
+    if (item.fileName) {
+      link.setAttribute("aria-label", `Download ${item.fileName}`);
+      parts.push(el("div", "order-file", link, el("span", "", `${item.fileName}, ${fileSize(item.fileSize)}`)));
+    } else {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.setAttribute("aria-label", `Download ${item.title} (opens in a new tab)`);
+      parts.push(link);
+    }
   }
   if (state === "paid") parts.push(el("p", "order-delivered", `Delivered ${day(item.deliveredAt)}`));
   return parts;

@@ -117,7 +117,9 @@ export async function onRequestDelete({ request, env }) {
       "SELECT EXISTS (SELECT 1 FROM orders WHERE product_id = ?1) OR EXISTS (SELECT 1 FROM order_items WHERE product_id = ?1) AS sold"
     ).bind(id).first();
     if (sold?.sold) return error("This product has orders, so it can’t be deleted. Edit it and turn off “Show in store” instead.", 409);
+    const file = await env.DB.prepare("SELECT file_key FROM product_delivery WHERE product_id = ?").bind(id).first();
     await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
+    if (file?.file_key && env.MEDIA) await env.MEDIA.delete(file.file_key);
     return json({ ok: true });
   }
   return error("Choose a category or product record type.");
