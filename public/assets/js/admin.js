@@ -2,6 +2,7 @@ import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
 import { compress, isHeavy, readPicture } from "./admin-pictures.js";
 import { categoryArt, pictureUrl } from "./builtin-art.js";
+import { LICENSES, withLicense } from "./licenses.js";
 import { NOT_SET, STATUSES, statusIcon } from "./statuses.js";
 
 const byId = (id) => document.getElementById(id);
@@ -101,6 +102,25 @@ function resetForm(form) {
   form.reset(); form.elements.id.value = ""; form.hidden = true; setMessage(form, ""); showArtwork(form, "");
   newButton(form.dataset.kind).setAttribute("aria-expanded", "false");
 }
+/* License lengths: one price for each length that is sold */
+
+const licenseInputs = Object.entries(LICENSES).map(([license, name]) => {
+  const label = el("label", "field", name); const input = el("input", "input");
+  Object.assign(input, { type: "number", min: "0.01", max: "999999.99", step: "0.01", inputMode: "decimal", placeholder: "Not sold" });
+  input.dataset.license = license; input.addEventListener("input", syncPrices);
+  label.append(input); byId("license-prices").append(label);
+  return input;
+});
+/** The single price is only for products without lengths. */
+function syncPrices() {
+  const price = byId("product-form").elements.price;
+  price.disabled = licenseInputs.some((input) => input.value);
+  if (!price.disabled && !price.value) price.value = "0.00";
+}
+function readLicenses() {
+  return licenseInputs.filter((input) => input.value).map((input) => ({ license: input.dataset.license, priceCents: Math.round(Number(input.value) * 100) }));
+}
+
 function openForm(kind, item = null) {
   if (kind === "product" && !state.categories.length) { notice("product", "Add a category first. Every product belongs to one.", true); return; }
   const form = byId(`${kind}-form`); form.reset(); form.hidden = false; setMessage(form, ""); notice(kind, "");
@@ -111,6 +131,11 @@ function openForm(kind, item = null) {
   if (kind === "product") {
     form.elements.categoryId.value = item?.categoryId || state.categories[0].id;
     form.elements.price.value = item ? (Number(item.priceCents) / 100).toFixed(2) : "0.00";
+    for (const input of licenseInputs) {
+      const sold = item?.licenses.find((entry) => entry.license === input.dataset.license);
+      input.value = sold ? (sold.priceCents / 100).toFixed(2) : "";
+    }
+    syncPrices();
     fillStatusOptions(form.elements.status, item?.status || "operational", true);
   }
   showArtwork(form, item?.imageUrl || "", item); showCategoryText();
@@ -133,6 +158,8 @@ async function saveProductChange(item, field, change, message) {
   if (document.activeElement === document.body) byId("product-list").querySelector(`[data-product-id="${CSS.escape(id)}"] ${kind}`)?.focus();
 }
 function priceField(item) {
+  // Several prices don't fit in the list, so those are changed in the form.
+  if (item.licenses.length) return el("span", "admin-price-field", `${item.licenses.length > 1 ? "From " : ""}${money(item.priceCents, item.currency)}`);
   const box = el("label", "admin-price-field", "$"); const input = el("input", "input");
   Object.assign(input, { type: "number", min: "0", max: "999999.99", step: "0.01", inputMode: "decimal", required: true, value: (Number(item.priceCents) / 100).toFixed(2) });
   input.setAttribute("aria-label", `Price of ${item.title} in US dollars`);
@@ -176,8 +203,9 @@ function renderCategories() {
 function renderProducts() {
   const list = byId("product-list"); list.replaceChildren();
   for (const item of state.products) {
+    const lengths = item.licenses.map((entry) => LICENSES[entry.license]).join(", ");
     const category = state.categories.find((entry) => entry.id === item.categoryId)?.title || "Unassigned";
-    list.append(catalogRow("product", item, `${category} · /${item.slug}`, "This removes the product from the store. To take it off sale for now, edit it and turn off “Show in store”."));
+    list.append(catalogRow("product", item, [category, `/${item.slug}`, lengths].filter(Boolean).join(" · "), "This removes the product from the store. To take it off sale for now, edit it and turn off “Show in store”."));
   }
   if (!state.products.length) list.append(empty("No products yet. Add one and it appears in its category."));
   setCount("product", state.products.length);
@@ -247,7 +275,9 @@ function todos() {
   const setup = (item) => setups.find((entry) => entry.productId === item.id);
   const waiting = setups.reduce((sum, entry) => sum + entry.waiting, 0);
   const noPrice = live.filter((item) => !(Number(item.priceCents) > 0));
-  const noKeys = live.filter((item) => setup(item)?.usesKeys && !setup(item).freeKeys);
+  // One entry for each license length, or one for a product without lengths.
+  const noKeys = live.flatMap((item) => (setup(item)?.usesKeys ? setup(item).stock : [])
+    .filter((entry) => entry.onSale && !entry.freeKeys).map((entry) => ({ title: withLicense(item.title, entry.license) })));
   const byHand = live.filter((item) => { const entry = setup(item); return entry && !entry.usesKeys && !entry.downloadUrl && !entry.fileName; });
   const noText = live.filter((item) => !item.description);
   const notSet = state.components.filter((item) => item.state === "unknown" && !item.unsaved);
@@ -342,7 +372,7 @@ async function saveCatalogForm(kind, form) {
   const body = { kind, id: id || undefined, title: values.get("title"), slug: values.get("slug"), description: values.get("description"), sortOrder: Number(values.get("sortOrder") || 0), active: values.has("active"), imageKey: uploaded.imageKey || existing?.imageKey || "", sourceKey: uploaded.sourceKey || existing?.sourceKey || "" };
   // The API overwrites default_image on every save, so send the current artwork back or it is erased.
   if (kind === "category") body.defaultImage = existing?.imageUrl || "";
-  if (kind === "product") { body.categoryId = values.get("categoryId"); body.priceCents = Math.round(Number(values.get("price")) * 100); body.currency = "usd"; body.status = values.get("status"); }
+  if (kind === "product") { body.categoryId = values.get("categoryId"); body.licenses = readLicenses(); body.priceCents = Math.round(Number(values.get("price")) * 100); body.currency = "usd"; body.status = values.get("status"); }
   await post("/api/admin/catalog", body);
   resetForm(form);
   await refreshAfter(kind, `“${body.title}” saved.`);

@@ -3,11 +3,12 @@ import { emailReady, sendOrder } from "./_email.js";
 import { nowIso, siteUrl } from "./_shared.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
-const FREE_KEYS = "SELECT COUNT(*) FROM product_keys WHERE product_id = ?2 AND order_item_id IS NULL";
+const FREE_KEYS = "SELECT COUNT(*) FROM product_keys WHERE product_id = ?2 AND license = ?5 AND order_item_id IS NULL";
 const IS_PAID = "(SELECT orders.state FROM orders JOIN order_items ON order_items.order_id = orders.id WHERE order_items.id = ?1) = 'paid'";
 
 /**
- * Delivers one line of a paid order from the product's key stock and its file or download link.
+ * Delivers one line of a paid order from the product's keys for the length that was
+ * bought, and its file or download link.
  * Safe to run twice or at the same time: both statements run in one transaction, a line
  * gets all of its keys or none, and a line that already has keys gets no more.
  */
@@ -15,13 +16,13 @@ function deliveryStatements(env, item, timestamp) {
   return [
     env.DB.prepare(
       `UPDATE product_keys SET order_item_id = ?1, assigned_at = ?4
-        WHERE id IN (SELECT id FROM product_keys WHERE product_id = ?2 AND order_item_id IS NULL ORDER BY id LIMIT ?3)
+        WHERE id IN (SELECT id FROM product_keys WHERE product_id = ?2 AND license = ?5 AND order_item_id IS NULL ORDER BY id LIMIT ?3)
           AND EXISTS (SELECT 1 FROM product_delivery WHERE product_id = ?2 AND uses_keys = 1)
           AND NOT EXISTS (SELECT 1 FROM product_keys WHERE order_item_id = ?1)
           AND EXISTS (SELECT 1 FROM order_items WHERE id = ?1 AND delivered_at IS NULL)
           AND ${IS_PAID}
           AND (${FREE_KEYS}) >= ?3`
-    ).bind(item.id, item.product_id, item.quantity, timestamp),
+    ).bind(item.id, item.product_id, item.quantity, timestamp, item.license),
     env.DB.prepare(
       `UPDATE order_items SET
           delivered_at = CASE WHEN uses.keys = 0 OR uses.held >= quantity THEN ?2 END,
@@ -38,7 +39,7 @@ function deliveryStatements(env, item, timestamp) {
 export const IS_AUTOMATIC = "(product_delivery.uses_keys = 1 OR product_delivery.download_url <> '' OR product_delivery.file_key IS NOT NULL)";
 
 // Only products with a key, a file or a link set up are delivered automatically.
-const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.quantity
+const DELIVERABLE = `SELECT order_items.id, order_items.order_id, order_items.product_id, order_items.license, order_items.quantity
   FROM order_items
   JOIN orders ON orders.id = order_items.order_id
   JOIN product_delivery ON product_delivery.product_id = order_items.product_id
@@ -63,7 +64,11 @@ export async function deliverItem(env, itemId) {
 /** Gives new stock to paid orders that ran out of keys, oldest first. Returns the ids of the orders it tried. */
 export async function deliverWaiting(env, productId) {
   const items = await env.DB.prepare(
-    `${DELIVERABLE} AND order_items.product_id = ? AND order_items.awaiting_stock = 1 ORDER BY orders.created_at LIMIT 25`
+    `${DELIVERABLE} AND order_items.product_id = ? AND order_items.awaiting_stock = 1
+       -- Orders for a length that has no keys must not hold up the others.
+       AND (product_delivery.uses_keys = 0 OR EXISTS (SELECT 1 FROM product_keys
+         WHERE product_id = order_items.product_id AND license = order_items.license AND order_item_id IS NULL))
+     ORDER BY orders.created_at LIMIT 25`
   ).bind(productId).all();
   await deliverItems(env, items.results);
   return [...new Set(items.results.map((item) => item.order_id))];

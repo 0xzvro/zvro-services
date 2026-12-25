@@ -1,21 +1,31 @@
-import { bool, categoryView, error, json, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, STATUSES, text } from "../../_shared.js";
+import { LICENSES } from "../../../public/assets/js/licenses.js";
+import { bool, categoryView, error, json, licensePrices, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, STATUSES, text } from "../../_shared.js";
 
 export async function onRequestGet({ request, env }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
-  const [categories, products] = await Promise.all([
+  const [categories, products, prices] = await Promise.all([
     env.DB.prepare("SELECT * FROM categories ORDER BY sort_order, title").all(),
     env.DB.prepare(
       `SELECT products.*, categories.default_image
          FROM products JOIN categories ON categories.id = products.category_id
         ORDER BY products.sort_order, products.title`
     ).all(),
+    licensePrices(env),
   ]);
   return json({
     categories: categories.results.map((row) => ({ ...categoryView(row), imageKey: row.image_key || "" })),
-    products: products.results.map((row) => ({ ...productView(row), imageKey: row.image_key || "", sourceKey: row.source_key || "" })),
+    products: products.results.map((row) => ({ ...productView(row), licenses: prices[row.id] || [], imageKey: row.image_key || "", sourceKey: row.source_key || "" })),
     admin: { id: auth.user.id, username: auth.user.username, avatar: auth.user.avatar },
   });
+}
+
+/** Reads [{ license, priceCents }]. Returns null when anything in it is not valid. */
+function readLicenses(list) {
+  if (!Array.isArray(list)) return null;
+  const valid = list.every((item) => typeof item?.license === "string" && Object.hasOwn(LICENSES, item.license)
+    && Number.isInteger(item.priceCents) && item.priceCents > 0 && item.priceCents <= 99999999);
+  return valid && new Set(list.map((item) => item.license)).size === list.length ? list : null;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -59,6 +69,9 @@ export async function onRequestPost({ request, env }) {
       const slug = slugify(body.slug || title);
       const categoryId = text(body.categoryId, 80);
       const priceCents = Number(body.priceCents);
+      // Left out means the lengths stay as they are. An empty list means the product has one price.
+      const licenses = body.licenses === undefined ? [] : readLicenses(body.licenses);
+      if (!licenses) return error("Give each license length a price above zero, or leave it empty.");
       const currency = text(body.currency || "usd", 3).toLowerCase();
       if (!title || !slug || !categoryId) return error("Product title, slug, and category are required.");
       if (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 99999999) return error("Enter a valid price in cents.");
@@ -79,7 +92,7 @@ export async function onRequestPost({ request, env }) {
         active: bool(body.active) ? 1 : 0,
         sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.max(0, Math.min(9999, Number(body.sortOrder))) : 0,
       };
-      await env.DB.prepare(
+      const saveProduct = env.DB.prepare(
         `INSERT INTO products (id, category_id, slug, title, description, price_cents, currency, status, image_key, source_key, is_active, sort_order, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, slug = excluded.slug, title = excluded.title,
@@ -87,7 +100,15 @@ export async function onRequestPost({ request, env }) {
            image_key = excluded.image_key, source_key = excluded.source_key, is_active = excluded.is_active,
            sort_order = excluded.sort_order, updated_at = excluded.updated_at`
       ).bind(record.id, record.categoryId, record.slug, record.title, record.description, record.priceCents, record.currency, record.status,
-        record.imageKey, record.sourceKey, record.active, record.sortOrder, timestamp, timestamp).run();
+        record.imageKey, record.sourceKey, record.active, record.sortOrder, timestamp, timestamp);
+      await env.DB.batch([
+        saveProduct,
+        ...(body.licenses === undefined ? [] : [env.DB.prepare("DELETE FROM product_licenses WHERE product_id = ?").bind(id)]),
+        ...licenses.map((item) => env.DB.prepare("INSERT INTO product_licenses (product_id, license, price_cents) VALUES (?, ?, ?)")
+          .bind(id, item.license, item.priceCents)),
+        // The product's own price is then the lowest one, for everything that shows "from".
+        env.DB.prepare("UPDATE products SET price_cents = COALESCE((SELECT MIN(price_cents) FROM product_licenses WHERE product_id = ?1), price_cents) WHERE id = ?1").bind(id),
+      ]);
       return json({ ok: true, id, imageUrl: record.imageKey ? mediaUrl(record.imageKey) : "" });
     }
   } catch (cause) {

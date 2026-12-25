@@ -5,18 +5,20 @@ const area = document.querySelector("#cart");
 const notice = document.querySelector("#cart-notice");
 let store;
 
-function change(id, quantity) {
-  setQuantity(id, quantity);
+const lineKey = ({ id, license }) => `${id} ${license}`;
+
+function change(item, quantity) {
+  setQuantity(item, quantity);
   render();
   // The list was drawn again, so put keyboard focus back where it was.
-  const target = quantity && [...area.querySelectorAll("[data-line]")].find((line) => line.dataset.line === id)?.querySelector("select");
+  const target = quantity && [...area.querySelectorAll("[data-line]")].find((line) => line.dataset.line === lineKey(item))?.querySelector("select");
   (target || document.querySelector("#main")).focus({ preventScroll: true });
 }
 
 function lineFor(line) {
-  const { id, product, problem, quantity, title } = line;
+  const { product, priceCents, problem, quantity, title } = line;
   const copy = el("div", "cart-line-copy", el("h2", "", lineTitle(line)));
-  copy.append(problem ? el("p", "cart-line-problem", `${problem}. Remove it to check out.`) : el("p", "", `${money(product.priceCents, product.currency)} each`));
+  copy.append(problem ? el("p", "cart-line-problem", `${problem}. Remove it to check out.`) : el("p", "", `${money(priceCents, product.currency)} each`));
 
   const select = el("select", "input");
   select.setAttribute("aria-label", `Quantity of ${title}`);
@@ -26,17 +28,17 @@ function lineFor(line) {
     select.append(option);
   }
   select.value = quantity;
-  select.addEventListener("change", () => change(id, Number(select.value)));
+  select.addEventListener("change", () => change(line, Number(select.value)));
 
   const remove = button("cart-remove", "Remove", () => {
-    change(id, 0);
+    change(line, 0);
     notice.textContent = `${title} removed.`;
   });
   remove.setAttribute("aria-label", `Remove ${title}`);
 
   const item = el("li", "cart-line", lineArt(line), copy, el("div", "cart-line-controls", ...(problem ? [] : [select]), remove));
-  if (!problem) item.append(el("strong", "cart-line-total", money(product.priceCents * quantity, product.currency)));
-  item.dataset.line = id;
+  if (!problem) item.append(el("strong", "cart-line-total", money(priceCents * quantity, product.currency)));
+  item.dataset.line = lineKey(line);
   return item;
 }
 
