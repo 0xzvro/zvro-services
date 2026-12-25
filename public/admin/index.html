@@ -21,6 +21,7 @@
     <p class="page-lede" id="admin-welcome" role="status">Checking Discord access…</p>
     <div class="admin-layout">
       <nav class="admin-nav" aria-label="Dev page sections">
+        <a href="#overview">Overview <span data-count="todo"></span></a>
         <a href="#home-page">Home page</a>
         <a href="#categories">Categories <span data-count="category"></span></a>
         <a href="#products">Products <span data-count="product"></span></a>
@@ -29,6 +30,11 @@
         <a href="#orders">Orders <span data-count="order"></span></a>
       </nav>
       <div class="admin-panels">
+      <section class="admin-panel" id="overview" aria-labelledby="overview-title">
+        <div class="admin-toolbar"><h2 id="overview-title">Overview</h2><p class="admin-price" id="month-sales"></p></div>
+        <p class="admin-message" data-notice="overview" role="status"></p>
+        <ul class="admin-list" id="todo-list"><li class="skeleton admin-skeleton" aria-hidden="true"></li><li class="skeleton admin-skeleton" aria-hidden="true"></li></ul>
+      </section>
       <section class="admin-panel" id="home-page" aria-labelledby="home-page-title">
         <div class="admin-toolbar"><h2 id="home-page-title">Home page</h2><a class="page-button secondary" href="/" target="_blank" rel="noopener">View home page</a></div>
         <p class="admin-hint">This is the top of your store. Click the headline, paragraph or button to change its words.</p>
@@ -105,17 +111,18 @@
         <div class="form-actions"><button class="page-button" id="save-status" type="button">Save service statuses</button><p class="admin-message" id="status-message" role="status"></p></div>
         <h3 class="admin-subhead" id="incident-title">Incident updates</h3>
         <form class="admin-form" id="incident-form" aria-labelledby="incident-title">
+          <input type="hidden" name="id">
           <label class="field">Incident title<input class="input" name="title" required maxlength="140" placeholder="Service update"></label>
           <label class="field">Status<select class="input" name="state"><option value="investigating">Investigating</option><option value="identified">Identified</option><option value="monitoring">Monitoring</option><option value="resolved">Resolved</option></select></label>
           <label class="field full">Update<textarea class="input" name="message" required maxlength="2000" placeholder="What is happening?"></textarea></label>
-          <div class="form-actions"><button class="page-button" type="submit">Post update</button><span class="admin-message" role="status"></span></div>
+          <div class="form-actions"><button class="page-button" type="submit">Post update</button><button class="page-button secondary" id="incident-cancel" type="button" hidden>Cancel</button><span class="admin-message" role="status"></span></div>
         </form>
         <p class="admin-message" data-notice="incident" role="status"></p>
         <div class="admin-list" id="incident-list"></div>
       </section>
       <section class="admin-panel" id="delivery" aria-labelledby="delivery-title">
         <div class="admin-toolbar"><h2 id="delivery-title">Automatic delivery</h2></div>
-        <p class="admin-hint">Once Stripe confirms a payment, the customer gets the product’s key and download on their profile.</p>
+        <p class="admin-hint">Once a payment is confirmed, the customer gets the product’s key and download on their profile.</p>
         <p class="admin-hint" id="discord-state"></p>
         <p class="admin-message" data-notice="delivery" role="status"></p>
         <form class="admin-form" id="delivery-form" aria-labelledby="delivery-form-title" hidden>
@@ -143,6 +150,10 @@
       </section>
       <section class="admin-panel" id="orders" aria-labelledby="orders-title">
         <div class="admin-toolbar"><h2 id="orders-title">Orders</h2><label class="admin-check"><input id="orders-open" type="checkbox"><span>Only orders to deliver</span></label></div>
+        <form class="order-search" id="order-search" role="search">
+          <input class="input" name="q" type="search" maxlength="100" placeholder="Name, email or order number" aria-label="Search orders" autocapitalize="none" spellcheck="false">
+          <button class="page-button secondary" type="submit">Search</button>
+        </form>
         <p class="admin-message" data-notice="order" role="status"></p>
         <div class="order-unmatched" id="unmatched" hidden>
           <h3>Crypto that matched no order</h3>

@@ -10,6 +10,9 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
   let setups = [];
   let orders = [];
   let unmatched = [];
+  let month = { sales: 0, cents: 0 };
+  let toDeliver = 0;
+  let search = "";
   let messages = { discord: false, email: false };
 
   /* Automatic delivery */
@@ -163,6 +166,14 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   /* Orders */
 
+  byId("order-search").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    // Customers see "Order 1a2b3c4d", so that can be pasted as it is.
+    search = event.currentTarget.elements.q.value.trim().replace(/^(order\s*)?#?/i, "");
+    notice("order", "Searching…");
+    try { await refresh(); notice("order", search ? `${plural(orders.length, "order")} found for “${search}”.` : ""); } catch (error) { notice("order", error.message, true); }
+  });
+
   const needsDelivery = (order) => order.state === "paid" && order.items.some((item) => !item.delivered_at);
 
   function handForm(item) {
@@ -286,6 +297,15 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
       row.append(el("div", "order-crypto"));
       row.lastChild.append(paid);
     }
+    if (["paid", "refunded"].includes(order.state)) {
+      const undo = order.state === "refunded";
+      const refund = button(undo ? "Undo refund" : "Mark as refunded", "secondary", async () => {
+        if (!undo && !(await confirmAction("Mark this order as refunded?", "This doesn’t send any money, so refund the customer first. Their key and download disappear from their account. A key they already copied keeps working until you cancel it where it was made.", "Mark as refunded"))) return;
+        await act(refund, { action: "refunded", orderId: order.id, undo }, undo ? "The order counts as paid again." : "Order marked as refunded.");
+      }, `${undo ? "Undo the refund of" : "Mark as refunded:"} order ${order.id.slice(0, 8)}`);
+      row.append(el("div", "order-crypto"));
+      row.lastChild.append(refund);
+    }
     return row;
   }
   function renderOrders() {
@@ -293,19 +313,26 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     const shown = onlyOpen ? orders.filter(needsDelivery) : orders;
     const list = byId("order-list");
     list.replaceChildren(...shown.map(orderRow));
-    if (!shown.length) list.append(empty(onlyOpen ? "Every paid order has been delivered." : "No orders have come through yet."));
+    if (!shown.length) list.append(empty(search ? "No order matches that." : onlyOpen ? "Every paid order has been delivered." : "No orders have come through yet."));
     setCount("order", orders.length);
   }
   byId("orders-open").addEventListener("change", renderOrders);
 
   async function refresh() {
-    const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request("/api/admin/orders")]);
-    setups = delivery.products; orders = recent.orders; unmatched = recent.unmatched; messages = { discord: recent.discordMessages, email: recent.emailMessages };
+    const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request(`/api/admin/orders${search ? `?q=${encodeURIComponent(search)}` : ""}`)]);
+    setups = delivery.products; orders = recent.orders; unmatched = recent.unmatched; month = recent.month; toDeliver = recent.toDeliver; messages = { discord: recent.discordMessages, email: recent.emailMessages };
     byId("discord-state").textContent = [
       messages.discord ? "Discord customers also get it as a direct message." : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.",
       messages.email ? "Email customers also get it by email." : "Email sign-in and order emails are off until the RESEND_API_KEY secret is added in Cloudflare.",
     ].join(" ");
     renderSetups(); renderUnmatched(); renderOrders();
   }
-  return { refresh };
+  /** Shows every order that still has to be delivered, whatever was searched for before. */
+  function showUndelivered() {
+    byId("orders-open").checked = true;
+    if (!search) { renderOrders(); return; }
+    search = ""; byId("order-search").reset(); notice("order", "");
+    void refresh().catch((error) => notice("order", error.message, true));
+  }
+  return { refresh, showUndelivered, summary: () => ({ setups, toDeliver, unmatched: unmatched.length, month }) };
 }

@@ -44,7 +44,7 @@ async function cryptoCheckout(env, order) {
     await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE id = ?").bind(nowIso(), orderId).run();
     return error("Too many people are paying this way right now. Try another coin.", 409);
   }
-  return json({ url: `/checkout/crypto.html?order=${orderId}` });
+  return json({ url: `/checkout/crypto?order=${orderId}` });
 }
 
 export async function onRequestPost({ request, env }) {
@@ -92,8 +92,8 @@ export async function onRequestPost({ request, env }) {
   const payload = new URLSearchParams({
     mode: "payment",
     client_reference_id: orderId,
-    success_url: `${base}/checkout/success.html?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/cart.html?checkout=cancelled`,
+    success_url: `${base}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}/cart?checkout=cancelled`,
     "metadata[order_id]": orderId,
   });
   if (user.email) payload.set("customer_email", user.email);

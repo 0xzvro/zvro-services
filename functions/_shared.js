@@ -3,7 +3,7 @@ import { adminSeconds, botConfirmsAdmin } from "./_roles.js";
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers },
   });
 }
 
@@ -69,8 +69,11 @@ export async function sameOrigin(request) {
 /** Signs an account in. Returns the cookie to send; the database only keeps a hash of its token. */
 export async function createSession(env, userId, method, seconds) {
   const token = randomToken(32);
-  await env.DB.prepare("INSERT INTO sessions (token_hash, discord_id, method, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(await sha256(token), userId, method, nowIso(), new Date(Date.now() + seconds * 1000).toISOString()).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(nowIso()),
+    env.DB.prepare("INSERT INTO sessions (token_hash, discord_id, method, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(await sha256(token), userId, method, nowIso(), new Date(Date.now() + seconds * 1000).toISOString()),
+  ]);
   return cookie("__Host-zvro_session", token, seconds);
 }
 

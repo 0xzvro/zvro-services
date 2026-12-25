@@ -9,21 +9,32 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
   if (coinsOnSale(env).length) waitUntil(checkPayments(env, request, waitUntil).catch(() => {}));
-  const [orders, items, payments, unmatched] = await env.DB.batch([
-    env.DB.prepare(
+  // Looks in every order, not only the latest ones: customer name, email, or the start of the order number.
+  const search = text(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
+  const orders = await env.DB.prepare(
       `SELECT orders.id, orders.discord_id, users.username, COALESCE(email_logins.email, users.email) AS account_email, orders.customer_email, orders.amount_cents, orders.currency,
               orders.state, orders.created_at
          FROM orders LEFT JOIN users ON users.discord_id = orders.discord_id
          LEFT JOIN email_logins ON email_logins.user_id = orders.discord_id
+        WHERE ?1 = '' OR instr(orders.id, ?1) = 1 OR instr(lower(COALESCE(users.username, '')), ?1) > 0
+           OR instr(lower(COALESCE(email_logins.email, users.email, orders.customer_email, '')), ?1) > 0
         ORDER BY orders.created_at DESC LIMIT 100`
-    ),
+  ).bind(search).all();
+  const ids = JSON.stringify(orders.results.map((order) => order.id));
+  const [items, payments, unmatched, totals] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT order_items.id, order_id, title, unit_amount_cents, quantity, delivery_details, delivered_at, awaiting_stock, discord_state,
+    `SELECT order_items.id, order_id, title, unit_amount_cents, quantity, delivery_details, delivered_at, awaiting_stock, discord_state,
               EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND ${IS_AUTOMATIC}) AS automatic
-         FROM order_items WHERE order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 100) ORDER BY position`
-    ),
-    env.DB.prepare("SELECT * FROM crypto_payments WHERE order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 100)"),
+         FROM order_items WHERE order_id IN (SELECT value FROM json_each(?)) ORDER BY position`
+    ).bind(ids),
+    env.DB.prepare("SELECT * FROM crypto_payments WHERE order_id IN (SELECT value FROM json_each(?))").bind(ids),
     env.DB.prepare("SELECT coin, txid, amount_units, block_time FROM crypto_transactions WHERE order_id IS NULL AND dismissed = 0 AND amount_units > 0 ORDER BY block_time DESC LIMIT 100"),
+    env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM orders WHERE state = 'paid' AND created_at > ?1) AS sales,
+              (SELECT COALESCE(SUM(amount_cents), 0) FROM orders WHERE state = 'paid' AND currency = 'usd' AND created_at > ?1) AS cents,
+              (SELECT COUNT(*) FROM orders WHERE state = 'paid'
+                AND EXISTS (SELECT 1 FROM order_items WHERE order_id = orders.id AND delivered_at IS NULL)) AS to_deliver`
+    ).bind(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()),
   ]);
   const lines = await withDelivery(env, items.results);
   const cryptoFor = (orderId) => {
@@ -35,6 +46,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
   return json({
     discordMessages: Boolean(env.DISCORD_BOT_TOKEN),
     emailMessages: emailReady(env),
+    month: { sales: Number(totals.results[0].sales), cents: Number(totals.results[0].cents) },
+    toDeliver: Number(totals.results[0].to_deliver),
     // Strangers send tiny amounts to public addresses as spam, so those are left out.
     unmatched: unmatched.results.filter((row) => COINS[row.coin] && row.amount_units >= COINS[row.coin].smallest).map((row) => ({
       coin: row.coin, txid: row.txid, receivedAt: row.block_time,
@@ -50,6 +63,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
  * { action: "automatic", itemId }                 delivers from the product's keys and its file or link
  * { action: "message", itemId }                   sends the order's Discord message or email again
  * { action: "paid", orderId }                     confirms a crypto payment the store could not match
+ * { action: "refunded", orderId, undo }          records a refund the owner made, or takes that back
  * { action: "dismiss", coin, txid }               hides money that belongs to no order
  */
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -67,6 +81,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (!["pending", "failed"].includes(order.state)) return error("This order is already paid.", 409);
     await confirmPaid(env, request, waitUntil, orderId, order.txid || "");
     return json({ ok: true });
+  }
+  if (body.action === "refunded") {
+    const [from, to] = bool(body.undo) ? ["refunded", "paid"] : ["paid", "refunded"];
+    const changed = await env.DB.prepare("UPDATE orders SET state = ?, updated_at = ? WHERE id = ? AND state = ?")
+      .bind(to, nowIso(), text(body.orderId, 80), from).run();
+    return changed.meta.changes ? json({ ok: true }) : error("This order has changed. Reload the page and look again.", 409);
   }
   if (body.action === "dismiss") {
     await env.DB.prepare("UPDATE crypto_transactions SET dismissed = 1 WHERE coin = ? AND txid = ? AND order_id IS NULL")

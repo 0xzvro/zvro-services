@@ -36,6 +36,31 @@ const sharedLayout = {
   },
 };
 
+const SITE = "https://zvroservices.ink";
+const head = (tag, attrs) => ({ tag, attrs, injectTo: "head" });
+
+// What every page's head has in common: the main font early, and the title, text and picture that
+// Discord and search engines show for a link. functions/_page.js replaces these for products and categories.
+const sharedHead = {
+  name: "shared-head",
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html, { path }) => {
+      const title = html.match(/<title>(.*?)<\/title>/)[1].replace(/ — Zvro Services$/, "");
+      const description = html.match(/<meta name="description" content="(.*?)">/)?.[1];
+      const tags = [head("link", { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: "/assets/fonts/gyByhwUxId8gMEwcGFU.woff2" })];
+      // Asks for the products before the scripts have loaded.
+      if (/catalog\.css/.test(html) && !path.startsWith("/admin/")) tags.push(head("link", { rel: "preload", as: "fetch", crossorigin: "", href: "/api/catalog" }));
+      if (/<meta name="robots" content="noindex">/.test(html)) return tags;
+      const url = SITE + path.replace(/index\.html$/, "").replace(/\.html$/, "");
+      const property = (name, content) => head("meta", { property: `og:${name}`, content });
+      return [...tags, head("link", { rel: "canonical", href: url }),
+        property("site_name", "Zvro Services"), property("type", "website"), property("url", url), property("title", title), property("description", description),
+        property("image", `${SITE}/assets/img/social.png`), head("meta", { name: "twitter:card", content: "summary_large_image" })];
+    },
+  },
+};
+
 // Scripts and database rows point at these images by their plain path, so ship them
 // without a hashed name as well.
 const fixedPathImages = {
@@ -48,22 +73,28 @@ const fixedPathImages = {
         this.emitFile({ type: "asset", fileName: `${folder}/${file.name}`, source: readFileSync(resolve("public", folder, file.name)) });
       }
     }
+    for (const file of ["_headers", "robots.txt"]) {
+      this.emitFile({ type: "asset", fileName: file, source: readFileSync(resolve("public", file)) });
+    }
   },
 };
 
 export default defineConfig({
   root: "public",
   publicDir: false,
-  plugins: [sharedLayout, fixedPathImages],
+  plugins: [sharedLayout, sharedHead, fixedPathImages],
   build: {
     outDir: "../dist",
     emptyOutDir: true,
+    // Only files with a hashed name go here, because _headers lets browsers keep them for good.
+    assetsDir: "assets/built",
     rollupOptions: {
       input: {
         home: resolve("public/index.html"),
         status: resolve("public/status.html"),
         account: resolve("public/account.html"),
         cart: resolve("public/cart.html"),
+        notFound: resolve("public/404.html"),
         product: resolve("public/product.html"),
         category: resolve("public/category.html"),
         r6: resolve("public/categories/r6.html"),

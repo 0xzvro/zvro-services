@@ -52,6 +52,8 @@ const LINK_RESULTS = {
   expired: "Your email sign-in ended before Discord was connected. Sign in with your email and try again.",
   "has-email": "That Discord account already has another email, so it wasn’t connected. Sign in with Discord and remove that email first.",
   "other-discord": "Your account is already connected to a different Discord account.",
+  "sign-in-cancelled": "Discord sign-in was cancelled, so you’re not signed in.",
+  "sign-in-failed": "Signing in with Discord didn’t finish. Please try again.",
   taken: "Your email already opens another Discord account, so nothing was changed.",
 };
 
@@ -196,7 +198,7 @@ function takeDownload() {
   } catch { return ""; }
 }
 
-/** Reads and clears the result that connecting Discord leaves in the address. */
+/** Reads and clears the result that a trip to Discord leaves in the address. */
 function takeLinkResult() {
   const result = LINK_RESULTS[new URLSearchParams(location.search).get("link")] || "";
   if (result) history.replaceState(null, "", location.pathname + location.hash);
@@ -218,7 +220,7 @@ async function load(message = "") {
         notice.textContent = "Your download is starting. You can also get it from your orders below.";
       }
       // The cart asked for this sign-in, so carry on there.
-      if (takeReturnToCart() && !download) { location.replace("/cart.html"); return; }
+      if (takeReturnToCart() && !download) { location.replace("/cart"); return; }
       showUser(user, emailSignIn);
       void showOrders(document.querySelector("#account-orders"));
     } else if (emailSignIn) {
@@ -239,7 +241,7 @@ async function load(message = "") {
       void load();
     });
     showNotice("Your account couldn’t be loaded", "Check your connection and try again. If it keeps happening, let us know in Discord.",
-      retry, link("/status.html", "button secondary", "Check service status"));
+      retry, link("/status", "button secondary", "Check service status"));
   } finally {
     card.removeAttribute("aria-busy");
   }

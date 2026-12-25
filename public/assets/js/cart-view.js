@@ -1,8 +1,7 @@
 // What the cart panel and the cart page share: current products, prices, problems and the checkout button.
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout } from "./cart.js";
-
-const COIN_NAMES = { btc: "Bitcoin", sol: "Solana", eth: "Ethereum", usdt: "USDT" };
+import { COIN_NAMES } from "./coins.js";
 
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 
@@ -66,13 +65,13 @@ export function lineArt({ product }) {
 }
 
 export function lineTitle({ product, title }) {
-  return product ? link(`/product.html?slug=${encodeURIComponent(product.slug)}`, "cart-line-title", title) : title;
+  return product ? link(`/product?slug=${encodeURIComponent(product.slug)}`, "cart-line-title", title) : title;
 }
 
 /** The checkout button with its error line, or a sign-in link. onSignedOut runs when the session has ended. */
 export function checkoutControls(store, lines, onSignedOut) {
   if (!store.user) {
-    const signIn = link(store.emailSignIn ? "/account.html" : "/api/auth/discord/start", "button", "Sign in to check out");
+    const signIn = link(store.emailSignIn ? "/account" : "/api/auth/discord/start", "button", "Sign in to check out");
     signIn.addEventListener("click", () => {
       // Sign-in always ends on the account page, which sends the customer back to the cart.
       try { sessionStorage.setItem("zvro-return-to-cart", "1"); } catch { /* They can open the cart themselves. */ }

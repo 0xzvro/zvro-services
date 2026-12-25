@@ -1,0 +1,15 @@
+# Loads the store's catalog a few times an hour. That is what looks for crypto payments, so an order
+# is delivered even when its customer has closed the page and nobody else visits.
+name: Check crypto payments
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: check-payments
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl --fail --silent --show-error --max-time 60 --retry 2 --output /dev/null https://zvroservices.ink/api/catalog

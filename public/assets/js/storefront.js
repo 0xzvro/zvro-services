@@ -1,4 +1,5 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
+import { paymentNames } from "./coins.js";
 import { statusBadge, statusIcon, statusInfo } from "./statuses.js";
 
 const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
@@ -14,8 +15,8 @@ const formatMoney = (cents, currency = "usd") => {
 };
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-export const productHref = (product) => `/product.html?slug=${encodeURIComponent(product.slug)}`;
-export const categoryHref = (slug) => (BUILT_IN.includes(slug) ? `/categories/${slug}.html` : `/category.html?slug=${encodeURIComponent(slug)}`);
+export const productHref = (product) => `/product?slug=${encodeURIComponent(product.slug)}`;
+export const categoryHref = (slug) => (BUILT_IN.includes(slug) ? `/categories/${slug}` : `/category?slug=${encodeURIComponent(slug)}`);
 const lowestPrice = (products) => products.filter((item) => Number(item.priceCents) > 0).sort((a, b) => a.priceCents - b.priceCents)[0];
 
 export function el(tag, className, ...children) {
@@ -34,12 +35,13 @@ function discordLink(label, className) {
 }
 
 // Artwork is decorative: the title is always next to it. A missing upload falls back to the default art.
-export function artwork(url, slug) {
+export function artwork(url, slug, lazy = true) {
   const image = el("img");
   image.alt = "";
   image.width = 1200;
   image.height = 900;
   image.decoding = "async";
+  image.loading = lazy ? "lazy" : "eager";
   image.addEventListener("error", () => { image.src = categoryArt(slug); }, { once: true });
   image.src = pictureUrl(url, slug);
   return image;
@@ -139,7 +141,9 @@ export async function loadCatalog() {
   if (!response.ok) throw new Error("Catalog unavailable");
   const catalog = await response.json();
   if (!Array.isArray(catalog?.categories)) throw new Error("Catalog unavailable");
-  return catalog.categories;
+  const payments = paymentNames(catalog.payments);
+  if (payments) document.querySelectorAll("[data-payments]").forEach((item) => { item.textContent = payments; });
+  return { categories: catalog.categories, payments };
 }
 
 // Take one product from each category in turn, so the home page shows a mix.
@@ -161,7 +165,7 @@ async function hydrateHome() {
   listings.setAttribute("aria-busy", "true");
   listings.replaceChildren(skeletonGrid(3));
   try {
-    const categories = await loadCatalog();
+    const { categories } = await loadCatalog();
     if (categories.length) {
       grid.replaceChildren(...categories.map(createCategoryCard));
       const results = document.querySelector(".results-count");
@@ -191,7 +195,7 @@ function showCategory(category, categories) {
   set(".listing-head span", plural(category.products.length, "product", "products"));
   const cover = document.querySelector(".category-cover img");
   if (cover) {
-    const image = artwork(category.imageUrl, category.slug);
+    const image = artwork(category.imageUrl, category.slug, false);
     image.id = cover.id;
     if (image.getAttribute("src") !== cover.getAttribute("src")) cover.replaceWith(image);
   }
@@ -221,7 +225,7 @@ async function hydrateCategoryPage() {
   area.setAttribute("aria-busy", "true");
   area.replaceChildren(skeletonGrid(3));
   try {
-    const categories = await loadCatalog();
+    const { categories } = await loadCatalog();
     const category = categories.find((item) => item.slug === slug);
     if (!category) {
       area.replaceChildren(emptyListing("This category isn’t available", "It may have been renamed or removed.", browse));
@@ -284,11 +288,11 @@ async function hydrateSignIn() {
     const { user, emailSignIn } = await response.json();
     if (!user) {
       // With two ways to sign in, the account page asks which one.
-      if (emailSignIn) links.forEach((link) => { link.href = "/account.html"; });
+      if (emailSignIn) links.forEach((link) => { link.href = "/account"; });
       return;
     }
     links.forEach((link) => {
-      link.href = user.isAdmin ? "/admin/" : "/account.html";
+      link.href = user.isAdmin ? "/admin/" : "/account";
       link.textContent = user.isAdmin ? "Dev page" : "My account";
       link.setAttribute("aria-label", `${link.textContent} for ${user.username}`);
     });

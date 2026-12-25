@@ -35,7 +35,7 @@ export async function onRequestGet({ request, env }) {
       currency: order.currency,
       state: order.state,
       createdAt: order.created_at,
-      payUrl: order.crypto && order.state === "pending" ? `/checkout/crypto.html?order=${order.id}` : "",
+      payUrl: order.crypto && order.state === "pending" ? `/checkout/crypto?order=${order.id}` : "",
       awaitingPayment: Boolean(order.crypto && order.state === "pending" && order.unpaid),
       items: lines.filter((item) => item.order_id === order.id).map((item) => ({
         title: item.title,

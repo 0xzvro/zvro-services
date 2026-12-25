@@ -20,7 +20,7 @@ function say(title, text, actions = []) {
   if (byId("crypto-actions").dataset.key === key) return;
   byId("crypto-actions").dataset.key = key;
   byId("crypto-actions").replaceChildren(...actions.map(([label, href], index) => {
-    const item = link(href, index || href === "/cart.html" ? "button secondary" : "button", label);
+    const item = link(href, index || href === "/cart" ? "button secondary" : "button", label);
     if (/^https:/.test(href)) { item.target = "_blank"; item.rel = "noopener noreferrer"; }
     return item;
   }));
@@ -50,8 +50,8 @@ function showDetails() {
 }
 
 function draw() {
-  const orders = ["See your orders", "/account.html#account-orders"];
-  const cart = ["Back to your cart", "/cart.html"];
+  const orders = ["See your orders", "/account#account-orders"];
+  const cart = ["Back to your cart", "/cart"];
   const left = Date.parse(order.quoteUntil) - Date.now();
   const paying = order.state === "pending" && !order.transactionUrl && left > 0;
   if (paying) showDetails();
@@ -80,7 +80,7 @@ async function follow() {
     if (response.status === 401) {
       byId("crypto-payment").hidden = true;
       order = null;
-      say("Sign in to see your payment.", "Your order is saved to your account. Anything you already sent still counts.", [["Sign in", "/account.html"]]);
+      say("Sign in to see your payment.", "Your order is saved to your account. Anything you already sent still counts.", [["Sign in", "/account"]]);
       return;
     }
     if (response.status === 404) {
