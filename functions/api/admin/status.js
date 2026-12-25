@@ -53,6 +53,7 @@ export async function onRequestPost({ request, env }) {
   return json({ ok: true });
 }
 
+/** { id } removes an incident. { kind: "component", id } removes a service. */
 export async function onRequestDelete({ request, env }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
@@ -60,7 +61,8 @@ export async function onRequestDelete({ request, env }) {
   let body;
   try { body = await request.json(); } catch { return error("Send valid JSON."); }
   const id = text(body.id, 80);
-  if (!id) return error("Choose an incident to remove.");
-  await env.DB.prepare("DELETE FROM status_incidents WHERE id = ?").bind(id).run();
+  if (!id) return error("Choose what to remove.");
+  const table = body.kind === "component" ? "status_components" : "status_incidents";
+  await env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run();
   return json({ ok: true });
 }

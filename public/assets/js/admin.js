@@ -1,5 +1,6 @@
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
+import { compress, isHeavy, readPicture } from "./admin-pictures.js";
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { NOT_SET, STATUSES, statusIcon } from "./statuses.js";
 
@@ -12,7 +13,7 @@ const money = (cents, currency) => { try { return new Intl.NumberFormat(undefine
 async function request(url, options = {}) {
   const response = await fetch(url, { headers: { accept: "application/json", ...(options.body instanceof FormData ? {} : options.body ? { "content-type": "application/json" } : {}) }, ...options });
   const result = await response.json().catch(() => ({}));
-  if (response.status === 401) { location.assign("/api/auth/discord/start"); throw new Error("Sign in again to continue."); }
+  if (response.status === 401) { location.assign("/account"); throw new Error("Sign in again to continue."); }
   if (!response.ok) throw new Error(result.error || "That change could not be saved.");
   return result;
 }
@@ -81,7 +82,7 @@ async function removeRecord(kind, label, detail, url, body) {
   try { await remove(url, body); } catch (error) { notice(kind, error.message, true); return; }
   // An open editor for a deleted record would recreate it on save.
   const form = byId(`${kind}-form`);
-  if (form.elements.id && form.elements.id.value === body.id) resetForm(form);
+  if (form.elements.id.value === body.id) { if (kind === "incident") editIncident(); else resetForm(form); }
   await refreshAfter(kind, `“${label}” deleted.`);
 }
 
@@ -118,15 +119,31 @@ function openForm(kind, item = null) {
   form.elements.title.focus({ preventScroll: true });
 }
 
-async function saveProductStatus(item, select) {
-  select.disabled = true; notice("product", "Saving…");
+/** Saves one change made in the product list. field is the control it was made with. */
+async function saveProductChange(item, field, change, message) {
+  field.disabled = true; notice("product", "Saving…");
   // The API replaces the whole product, so everything else goes back as it was.
-  const { id, categoryId, slug, title, description, priceCents, currency, imageKey, sourceKey, active, sortOrder } = item;
+  const { id, categoryId, slug, title, description, priceCents, currency, imageKey, sourceKey, active, sortOrder, status } = item;
   try {
-    await post("/api/admin/catalog", { kind: "product", id, categoryId, slug, title, description, priceCents, currency, imageKey, sourceKey, active, sortOrder, status: select.value });
+    await post("/api/admin/catalog", { kind: "product", id, categoryId, slug, title, description, priceCents, currency, imageKey, sourceKey, active, sortOrder, status, ...change });
   } catch (error) { renderProducts(); notice("product", error.message, true); return; }
-  await refreshAfter("product", `“${title}” is now ${STATUSES[select.value].name.toLowerCase()}.`);
-  byId("product-list").querySelector(`[data-product-id="${CSS.escape(id)}"] select`)?.focus();
+  // The next price may already be waiting in another row, so only take focus back if nothing else has it.
+  const kind = field.tagName.toLowerCase();
+  await refreshAfter("product", message);
+  if (document.activeElement === document.body) byId("product-list").querySelector(`[data-product-id="${CSS.escape(id)}"] ${kind}`)?.focus();
+}
+function priceField(item) {
+  const box = el("label", "admin-price-field", "$"); const input = el("input", "input");
+  Object.assign(input, { type: "number", min: "0", max: "999999.99", step: "0.01", inputMode: "decimal", required: true, value: (Number(item.priceCents) / 100).toFixed(2) });
+  input.setAttribute("aria-label", `Price of ${item.title} in US dollars`);
+  input.addEventListener("change", () => {
+    if (!input.reportValidity()) return;
+    const priceCents = Math.round(Number(input.value) * 100);
+    if (priceCents === Number(item.priceCents)) return;
+    void saveProductChange(item, input, { priceCents }, `“${item.title}” now costs ${money(priceCents, item.currency)}.`);
+  });
+  box.append(input);
+  return box;
 }
 function catalogRow(kind, item, meta, detail) {
   const row = el("article", "admin-row"); const main = el("div", "admin-row-main");
@@ -134,14 +151,14 @@ function catalogRow(kind, item, meta, detail) {
   const actions = el("div", "admin-row-actions");
   if (kind === "product") {
     row.classList.add("admin-row-product"); row.dataset.productId = item.id;
-    actions.append(statusPicker(item.title, item.status, (select) => saveProductStatus(item, select)));
+    actions.append(statusPicker(item.title, item.status, (select) => saveProductChange(item, select, { status: select.value }, `“${item.title}” is now ${STATUSES[select.value].name.toLowerCase()}.`)));
   }
   actions.append(
     button("Edit", "secondary", () => openForm(kind, item), `Edit ${item.title}`),
     button("Delete", "danger", () => removeRecord(kind, item.title, detail, "/api/admin/catalog", { kind, id: item.id }), `Delete ${item.title}`),
   );
   row.append(thumb(kind, item), main);
-  if (kind === "product") row.append(el("span", "admin-price", money(item.priceCents, item.currency)));
+  if (kind === "product") row.append(priceField(item));
   row.append(pill(item.active ? "Visible" : "Hidden", item.active ? "on" : "off"), actions);
   return row;
 }
@@ -166,6 +183,14 @@ function renderProducts() {
   setCount("product", state.products.length);
 }
 function markStatusDirty() { statusDirty = true; show(byId("status-message"), "Unsaved changes."); }
+async function removeComponent(component) {
+  const name = component.name || "this service";
+  if (!(await confirmAction(`Delete “${name}”?`, "This removes the service from the public status page."))) return;
+  try { await remove("/api/admin/status", { kind: "component", id: component.id }); } catch (error) { show(byId("status-message"), error.message, true); return; }
+  // Other services can have unsaved changes, so only this one leaves the list.
+  state.components = state.components.filter((item) => item !== component);
+  renderComponents(); renderTodo(); show(byId("status-message"), `“${name}” deleted.${statusDirty ? " Your other changes are still unsaved." : ""}`);
+}
 function renderComponents() {
   const list = byId("component-list"); list.replaceChildren();
   state.components.forEach((component, index) => {
@@ -178,12 +203,21 @@ function renderComponents() {
     const main = el("div", "admin-row-main"); main.append(field("name", "Service name", 100, "Service name"), field("message", "Status note", 300, "Status note"));
     const actions = el("div", "admin-row-actions");
     actions.append(statusPicker(label, component.state, (select) => { component.state = select.value; markStatusDirty(); }));
-    // The API can add and update services but has no way to delete a saved one.
-    if (component.unsaved) actions.append(button("Discard", "secondary", () => { state.components.splice(index, 1); renderComponents(); }, `Discard ${label}`));
+    if (!component.unsaved) actions.append(button("Delete", "danger", () => removeComponent(component), `Delete ${label}`));
+    else actions.append(button("Discard", "secondary", () => { state.components.splice(index, 1); renderComponents(); }, `Discard ${label}`));
     row.append(main, actions); list.append(row);
   });
   if (!state.components.length) list.append(empty("No services yet. Add one to start tracking status."));
   setCount("status", state.components.length);
+}
+/** Fills the incident form with a posted one, or empties it for a new one. */
+function editIncident(incident = null) {
+  const form = byId("incident-form"); form.reset(); setMessage(form, "");
+  form.elements.id.value = incident?.id || "";
+  if (incident) { for (const key of ["title", "state", "message"]) form.elements[key].value = incident[key]; notice("incident", ""); }
+  form.querySelector('[type="submit"]').textContent = incident ? "Save update" : "Post update";
+  byId("incident-cancel").hidden = !incident;
+  if (incident) form.elements.message.focus();
 }
 function renderIncidents() {
   const list = byId("incident-list"); list.replaceChildren();
@@ -191,12 +225,86 @@ function renderIncidents() {
     const row = el("article", "admin-row"); const main = el("div", "admin-row-main");
     main.append(el("strong", "", incident.title), el("small", "", shortDate(incident.created_at)));
     const actions = el("div", "admin-row-actions");
+    actions.append(button("Update", "secondary", () => editIncident(incident), `Update ${incident.title}`));
     actions.append(button("Delete", "danger", () => removeRecord("incident", incident.title, "This removes the update from the public status page.", "/api/admin/status", { id: incident.id }), `Delete ${incident.title}`));
     row.append(main, pill(incident.state, incident.state === "resolved" ? "on" : "warn"), actions); list.append(row);
   }
   if (!state.incidents.length) list.append(empty("No incident updates."));
 }
 const orderPanels = createOrderPanels({ el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction });
+
+/* Overview: what stops the store from selling or delivering, most important first */
+
+const goTo = (id) => () => {
+  byId(id).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+};
+const names = (items) => { const shown = items.slice(0, 3).map((item) => item.title).join(", "); return items.length > 3 ? `${shown} and ${items.length - 3} more` : shown; };
+const count = (total, one, many = `${one}s`) => `${total} ${total === 1 ? one : many}`;
+
+function todos() {
+  const { setups, toDeliver, unmatched } = orderPanels.summary();
+  const live = state.products.filter((item) => item.active);
+  const setup = (item) => setups.find((entry) => entry.productId === item.id);
+  const waiting = setups.reduce((sum, entry) => sum + entry.waiting, 0);
+  const noPrice = live.filter((item) => !(Number(item.priceCents) > 0));
+  const noKeys = live.filter((item) => setup(item)?.usesKeys && !setup(item).freeKeys);
+  const byHand = live.filter((item) => { const entry = setup(item); return entry && !entry.usesKeys && !entry.downloadUrl && !entry.fileName; });
+  const noText = live.filter((item) => !item.description);
+  const notSet = state.components.filter((item) => item.state === "unknown" && !item.unsaved);
+  const heavy = heavyPictures();
+  return [
+    toDeliver && [`${count(toDeliver, "paid order")} to deliver`, waiting ? "Some are waiting for keys. Adding keys delivers them." : "Paid for, and waiting for you.", "See orders", () => { orderPanels.showUndelivered(); goTo("orders")(); }],
+    unmatched && [`${count(unmatched, "crypto payment")} matched no order`, "Usually someone sent a different amount than their order asked for.", "Look at them", goTo("orders")],
+    noPrice.length && [`${count(noPrice.length, "product has", "products have")} no price`, `Nobody can buy ${noPrice.length === 1 ? "it" : "them"} yet: ${names(noPrice)}.`, "Set prices", () => {
+      goTo("products")(); byId("product-list").querySelector(`[data-product-id="${CSS.escape(noPrice[0].id)}"] input`)?.focus({ preventScroll: true });
+    }],
+    noKeys.length && [`${count(noKeys.length, "product is", "products are")} out of keys`, `${noKeys.length === 1 ? "It shows" : "They show"} as out of stock: ${names(noKeys)}.`, "Add keys", goTo("delivery")],
+    byHand.length && [`${count(byHand.length, "product has", "products have")} no key or download`, `You would have to deliver each order by hand: ${names(byHand)}.`, "Set up delivery", goTo("delivery")],
+    noText.length && [`${count(noText.length, "product has", "products have")} no description`, `Customers can’t see what is included: ${names(noText)}.`, "Add one", () => openForm("product", noText[0])],
+    notSet.length && [`${count(notSet.length, "service has", "services have")} no status`, "The status page can’t say that everything works until each one is set.", "Set status", goTo("service-status")],
+    heavy.length && [`${count(heavy.length, "picture is", "pictures are")} slowing the store down`, "They can be saved in a smaller format that looks the same. The originals are kept.", "Make smaller", shrinkPictures],
+  ].filter(Boolean);
+}
+function renderTodo() {
+  const list = byId("todo-list"); const items = todos(); const { month } = orderPanels.summary();
+  list.replaceChildren(...items.map(([title, detail, label, onClick]) => {
+    const row = el("li", "admin-row"); const main = el("div", "admin-row-main"); main.append(el("strong", "", title), el("small", "", detail));
+    const actions = el("div", "admin-row-actions"); actions.append(button(label, "secondary", onClick, `${label}: ${title}`));
+    row.append(main, actions); return row;
+  }));
+  if (!items.length) list.append(el("li", "admin-empty", "Nothing needs you right now."));
+  byId("month-sales").textContent = `${count(month.sales, "sale")}, ${money(month.cents, "usd")} in 30 days`;
+  setCount("todo", items.length || "");
+}
+
+/* Pictures uploaded before the Dev page made them smaller by itself */
+
+function heavyPictures() {
+  return [...state.categories.map((item) => ({ kind: "category", item })), ...state.products.map((item) => ({ kind: "product", item }))].filter(({ item }) => isHeavy(item.imageKey));
+}
+async function shrinkPictures(event) {
+  const trigger = event.currentTarget; trigger.disabled = true;
+  const pictures = heavyPictures(); let saved = 0; let done = 0;
+  try {
+    for (const { kind, item } of pictures) {
+      notice("overview", `Working on picture ${done + 1} of ${pictures.length}. Keep this page open.`);
+      const before = await readPicture(item.imageUrl);
+      const after = await compress(before);
+      if (after === before) throw new Error("This browser can’t make pictures smaller. Try Chrome, Edge or Firefox.");
+      const data = new FormData(); data.append("preview", after);
+      const { imageKey, imageUrl } = await request("/api/admin/upload", { method: "POST", body: data });
+      // The API replaces the whole record, so everything else goes back as it was.
+      const { id, slug, title, description, active, sortOrder, categoryId, priceCents, currency, status, sourceKey } = item;
+      const shared = { kind, id, slug, title, description, active, sortOrder, imageKey };
+      await post("/api/admin/catalog", kind === "category" ? { ...shared, defaultImage: imageUrl } : { ...shared, categoryId, priceCents, currency, status, sourceKey });
+      saved += before.size - after.size; done += 1;
+    }
+    await refreshAfter("overview", `${count(done, "picture")} saved, ${(saved / 1024 / 1024).toFixed(1)} MB smaller in total.`);
+  } catch (error) {
+    // The ones before it are saved, so show them as they are now.
+    await refreshAfter("overview", ""); notice("overview", error.message, true);
+  }
+}
 
 /** Matches the limits in functions/api/admin/upload.js so a bad file fails before it uploads. */
 function checkFile(kind, file) {
@@ -208,8 +316,10 @@ function checkFile(kind, file) {
   return file.size > MAX_IMAGE_BYTES ? "That image is larger than 16 MB." : "";
 }
 async function previewUpload(file) {
-  let preview = file;
-  if (isPsd(file)) {
+  let preview;
+  if (!isPsd(file)) {
+    preview = await compress(file);
+  } else {
     const { readPsd } = await import("ag-psd");
     let psd;
     try { psd = readPsd(await file.arrayBuffer(), { skipLayerImageData: true, skipThumbnail: true }); } catch { throw new Error("This PSD could not be read. Export it as a PNG and upload that."); }
@@ -244,7 +354,7 @@ async function refresh() {
   // Saving something else must not throw away service edits that are still being typed.
   if (!statusDirty) state.components = status.components;
   byId("admin-welcome").textContent = `Signed in as ${catalog.admin.username}. Product and status changes appear in the storefront.`;
-  renderCategories(); renderProducts(); if (!statusDirty) renderComponents(); renderIncidents();
+  renderCategories(); renderProducts(); if (!statusDirty) renderComponents(); renderIncidents(); renderTodo();
 }
 /** The change is already saved here, so a failed reload must not read as a failed save. */
 async function refreshAfter(kind, message) {
@@ -283,16 +393,19 @@ byId("save-status").addEventListener("click", async () => {
     await post("/api/admin/status", { components: sent.map(({ id, name, state: value, message: note }, index) => ({ id, name, state: value, message: note, sortOrder: index + 1 })) });
     sent.forEach((item) => { delete item.unsaved; });
     if (!statusDirty) { renderComponents(); show(message, "Service statuses saved."); }
+    renderTodo();
   } catch (error) { statusDirty = true; show(message, error.message, true); } finally { save.disabled = false; }
 });
 byId("incident-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('[type="submit"]'); const values = new FormData(form);
   submit.disabled = true; setMessage(form, "Posting…");
   try {
-    await post("/api/admin/status", { incident: { title: values.get("title"), message: values.get("message"), state: values.get("state") } });
-    form.reset(); setMessage(form, ""); await refreshAfter("incident", "Update posted.");
+    await post("/api/admin/status", { incident: { id: values.get("id") || undefined, title: values.get("title"), message: values.get("message"), state: values.get("state") } });
+    const edited = Boolean(values.get("id"));
+    editIncident(); await refreshAfter("incident", edited ? "Update saved." : "Update posted.");
   } catch (error) { setMessage(form, error.message, true); } finally { submit.disabled = false; }
 });
+byId("incident-cancel").addEventListener("click", () => { editIncident(); byId("incident-form").elements.title.focus(); });
 async function logout() { await fetch("/api/auth/logout", { method: "POST" }); location.assign("/"); }
 byId("logout-button").addEventListener("click", logout);
 void refresh().then(homeEditor.load).catch((error) => {
