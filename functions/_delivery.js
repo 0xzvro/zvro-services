@@ -1,3 +1,4 @@
+import { emailReady, sendOrder } from "./_email.js";
 import { nowIso, siteUrl } from "./_shared.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -108,14 +109,16 @@ async function discord(env, path, body) {
 }
 
 /**
- * Sends the customer their delivered lines as one Discord message. It is an extra copy: the
- * profile already has everything, so a failure is recorded for the Dev page and changes nothing else.
- * Does nothing until the DISCORD_BOT_TOKEN secret is set.
+ * Sends the customer their delivered lines as one message: by email to an email account, otherwise
+ * on Discord. It is an extra copy: the profile already has everything, so a failure is recorded for
+ * the Dev page (in discord_state, for both kinds) and changes nothing else.
+ * Does nothing until the RESEND_API_KEY or DISCORD_BOT_TOKEN secret is set.
  */
 export async function messageCustomer(env, request, orderId, { again = false } = {}) {
-  if (!env.DISCORD_BOT_TOKEN) return "off";
-  const order = await env.DB.prepare("SELECT discord_id FROM orders WHERE id = ? AND state = 'paid'").bind(orderId).first();
-  if (!order?.discord_id) return "off";
+  const order = await env.DB.prepare(
+    "SELECT users.discord_id, users.email FROM orders JOIN users ON users.discord_id = orders.discord_id WHERE orders.id = ? AND orders.state = 'paid'"
+  ).bind(orderId).first();
+  if (!order || !(order.email ? emailReady(env) : env.DISCORD_BOT_TOKEN)) return "off";
   // Claiming the lines first means two runs at once cannot both send the message.
   const claimed = await env.DB.prepare(
     `UPDATE order_items SET discord_state = 'sending'
@@ -126,11 +129,17 @@ export async function messageCustomer(env, request, orderId, { again = false } =
   let outcome = "sent";
   try {
     const items = await withDelivery(env, claimed.results);
-    const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
-    await discord(env, `/channels/${channel.id}/messages`, {
-      content: messageFor(items, `${siteUrl(env, request)}/account.html`),
-      allowed_mentions: { parse: [] },
-    });
+    const profileUrl = `${siteUrl(env, request)}/account.html`;
+    if (order.email) {
+      // Always the address they proved is theirs, never one typed at checkout.
+      await sendOrder(env, order.email, orderId, items, profileUrl);
+    } else {
+      const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
+      await discord(env, `/channels/${channel.id}/messages`, {
+        content: messageFor(items, profileUrl),
+        allowed_mentions: { parse: [] },
+      });
+    }
   } catch {
     outcome = "failed";
   }

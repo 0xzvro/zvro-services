@@ -1,4 +1,4 @@
-import { cookie, cookieValue, error, json, randomToken, sha256, siteUrl } from "../../../_shared.js";
+import { cookie, cookieValue, createSession, error, siteUrl } from "../../../_shared.js";
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB || !env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) {
@@ -58,13 +58,9 @@ export async function onRequestGet({ request, env }) {
        is_admin = excluded.is_admin, updated_at = excluded.updated_at`
   ).bind(String(discordUser.id), String(discordUser.username || "Discord user"), avatar, isAdmin, timestamp, timestamp).run();
 
-  const sessionToken = randomToken(32);
   const sessionTtl = Math.max(900, Math.min(12 * 60 * 60, Number(env.ADMIN_SESSION_TTL_SECONDS) || 60 * 60));
-  const expiresAt = new Date(Date.now() + sessionTtl * 1000).toISOString();
-  await env.DB.prepare("INSERT INTO sessions (token_hash, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-    .bind(await sha256(sessionToken), String(discordUser.id), timestamp, expiresAt).run();
   const headers = new Headers({ location: `${siteUrl(env, request)}/account.html` });
-  headers.append("Set-Cookie", cookie("__Host-zvro_session", sessionToken, sessionTtl));
+  headers.append("Set-Cookie", await createSession(env, String(discordUser.id), sessionTtl));
   headers.append("Set-Cookie", cookie("zvro_oauth_state", "", 0));
   headers.append("Set-Cookie", cookie("zvro_oauth_verifier", "", 0));
   return new Response(null, { status: 302, headers });

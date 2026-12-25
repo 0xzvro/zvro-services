@@ -5,7 +5,7 @@ import { error, getUser, json } from "../_shared.js";
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return error("Store database is not connected yet.", 503);
   const user = await getUser(request, env);
-  if (!user) return error("Sign in with Discord to see your orders.", 401);
+  if (!user) return error("Sign in to see your orders.", 401);
   // A pending order without a payment is a checkout that was opened and left, so it is not listed.
   const [orders, items] = await env.DB.batch([
     env.DB.prepare(

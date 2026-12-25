@@ -1,4 +1,5 @@
 import { deliverItem, messageCustomer, withDelivery } from "../../_delivery.js";
+import { emailReady } from "../../_email.js";
 import { bool, error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
 export async function onRequestGet({ request, env }) {
@@ -6,7 +7,7 @@ export async function onRequestGet({ request, env }) {
   if (auth.response) return auth.response;
   const [orders, items] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT orders.id, orders.discord_id, users.username, orders.customer_email, orders.amount_cents, orders.currency,
+      `SELECT orders.id, orders.discord_id, users.username, users.email AS account_email, orders.customer_email, orders.amount_cents, orders.currency,
               orders.state, orders.created_at
          FROM orders LEFT JOIN users ON users.discord_id = orders.discord_id
         ORDER BY orders.created_at DESC LIMIT 100`
@@ -20,6 +21,7 @@ export async function onRequestGet({ request, env }) {
   const lines = await withDelivery(env, items.results);
   return json({
     discordMessages: Boolean(env.DISCORD_BOT_TOKEN),
+    emailMessages: emailReady(env),
     orders: orders.results.map((order) => ({ ...order, items: lines.filter((item) => item.order_id === order.id) })),
   });
 }
@@ -27,7 +29,7 @@ export async function onRequestGet({ request, env }) {
 /**
  * { action: "save", itemId, details, delivered }  records a delivery made by hand
  * { action: "automatic", itemId }                 delivers from the product's keys and link
- * { action: "message", itemId }                   sends the order's Discord message again
+ * { action: "message", itemId }                   sends the order's Discord message or email again
  */
 export async function onRequestPost({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
@@ -37,18 +39,22 @@ export async function onRequestPost({ request, env, waitUntil }) {
   try { body = await request.json(); } catch { return error("Send valid JSON."); }
   const id = text(body.itemId, 80);
   const read = () => env.DB.prepare(
-    `SELECT order_items.order_id, order_items.delivered_at, orders.state,
+    `SELECT order_items.order_id, order_items.delivered_at, orders.state, users.email,
             EXISTS (SELECT 1 FROM product_keys WHERE order_item_id = order_items.id) AS has_keys
-       FROM order_items JOIN orders ON orders.id = order_items.order_id WHERE order_items.id = ?`
+       FROM order_items JOIN orders ON orders.id = order_items.order_id
+       LEFT JOIN users ON users.discord_id = orders.discord_id WHERE order_items.id = ?`
   ).bind(id).first();
   const item = await read();
   if (!item) return error("Choose a product in an existing order.", 404);
   if (item.state !== "paid") return error("Only a paid order can be delivered.", 409);
 
   if (body.action === "message") {
-    if (!env.DISCORD_BOT_TOKEN) return error("Discord messages are not set up yet.", 409);
+    if (!(item.email ? emailReady(env) : env.DISCORD_BOT_TOKEN)) return error(`${item.email ? "Emails" : "Discord messages"} are not set up yet.`, 409);
     const outcome = await messageCustomer(env, request, item.order_id, { again: true });
     if (outcome === "sent") return json({ ok: true });
+    if (outcome === "failed" && item.email) {
+      return error("The email could not be sent. Your Resend limit for today may be used up. The customer’s profile still has everything.", 409);
+    }
     return error(outcome === "failed"
       ? "Discord could not deliver the message. The customer may not be in your server, or may have direct messages closed. Their profile still has everything."
       : "There is nothing to send for this order yet.", 409);

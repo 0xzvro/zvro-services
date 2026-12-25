@@ -26,7 +26,7 @@ export async function onRequestPost({ request, env }) {
 
   // Keys and downloads are delivered to the customer's profile, so an order always needs an account.
   const user = await getUser(request, env);
-  if (!user) return error("Sign in with Discord to check out.", 401);
+  if (!user) return error("Sign in to check out.", 401);
 
   const ids = [...quantities.keys()];
   const found = await env.DB.prepare(
@@ -61,6 +61,7 @@ export async function onRequestPost({ request, env }) {
     cancel_url: `${base}/cart.html?checkout=cancelled`,
     "metadata[order_id]": orderId,
   });
+  if (user.email) payload.set("customer_email", user.email);
   products.forEach((product, index) => {
     const line = `line_items[${index}]`;
     payload.set(`${line}[quantity]`, String(quantities.get(product.id)));
@@ -107,7 +108,7 @@ export async function onRequestPost({ request, env }) {
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return error("Store database is not connected yet.", 503);
   const user = await getUser(request, env);
-  if (!user) return error("Sign in with Discord to see your order.", 401);
+  if (!user) return error("Sign in to see your order.", 401);
   const order = await env.DB.prepare(
     `SELECT state, (SELECT COUNT(*) FROM order_items WHERE order_id = orders.id AND delivered_at IS NULL) AS undelivered
        FROM orders WHERE stripe_session_id = ? AND discord_id = ?`

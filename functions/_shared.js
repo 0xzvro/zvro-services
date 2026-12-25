@@ -64,13 +64,22 @@ export async function sameOrigin(request) {
   return !origin || origin === new URL(request.url).origin;
 }
 
+/** Signs an account in. Returns the cookie to send; the database only keeps a hash of its token. */
+export async function createSession(env, userId, seconds) {
+  const token = randomToken(32);
+  await env.DB.prepare("INSERT INTO sessions (token_hash, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(await sha256(token), userId, nowIso(), new Date(Date.now() + seconds * 1000).toISOString()).run();
+  return cookie("__Host-zvro_session", token, seconds);
+}
+
+/** email is only set for a customer who signs in with email. Those accounts can never be admins. */
 export async function getUser(request, env) {
   if (!env.DB) return null;
   const token = cookieValue(request, "__Host-zvro_session");
   if (!token) return null;
   const tokenHash = await sha256(token);
   return await env.DB.prepare(
-    `SELECT users.discord_id AS id, users.username, users.avatar, users.is_admin
+    `SELECT users.discord_id AS id, users.username, users.avatar, users.is_admin, users.email
        FROM sessions JOIN users ON users.discord_id = sessions.discord_id
       WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`
   ).bind(tokenHash, nowIso()).first();
@@ -80,6 +89,7 @@ export async function requireAdmin(request, env) {
   if (!env.DB) return { response: error("Store database is not connected yet.", 503) };
   const user = await getUser(request, env);
   if (!user) return { response: error("Sign in with Discord to continue.", 401) };
+  if (user.email) return { response: error("The Dev page needs a Discord sign-in. Sign out, then sign in with Discord.", 403) };
   if (!bool(user.is_admin)) return { response: error("This Discord account is not on the store admin list.", 403) };
   return { user };
 }
