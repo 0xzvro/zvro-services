@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="robots" content="noindex">
+  <title>Pay with crypto — Zvro Services</title>
+  <link rel="icon" type="image/png" href="../assets/img/zv-logo.png">
+  <link rel="stylesheet" href="../assets/fonts/fonts.css">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../assets/css/service-pages.css">
+  <link rel="stylesheet" href="../assets/css/orders.css">
+</head>
+<body>
+<!-- header -->
+<main id="main" tabindex="-1" class="service-page"><div class="container">
+  <header class="service-intro">
+    <h1 id="crypto-title">Pay with crypto</h1>
+    <p id="crypto-state" role="status">Loading your payment…</p>
+  </header>
+  <div class="crypto-layout" id="crypto-payment" hidden>
+    <section class="service-panel crypto-panel" aria-label="Payment details">
+      <div class="crypto-qr" id="crypto-qr"></div>
+      <dl class="crypto-details">
+        <div><dt>Send exactly</dt><dd><code id="crypto-amount"></code><button class="button secondary small" type="button" data-copy="amount">Copy<span class="sr-only"> amount</span></button></dd></div>
+        <div><dt>To this address</dt><dd><code id="crypto-address"></code><button class="button secondary small" type="button" data-copy="address">Copy<span class="sr-only"> address</span></button></dd></div>
+        <div><dt>Network</dt><dd id="crypto-network"></dd></div>
+        <div><dt>Order total</dt><dd id="crypto-total"></dd></div>
+        <div><dt>Time left at this price</dt><dd id="crypto-time"></dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="crypto-notes">
+      <h2 id="crypto-notes">Before you send</h2>
+      <ul class="crypto-notes">
+        <li><strong>Send the exact amount.</strong> The last digits are how we recognize your order. If your wallet or exchange takes its fee out of the amount, add the fee on top.</li>
+        <li id="crypto-network-note"></li>
+        <li id="crypto-speed"></li>
+      </ul>
+    </section>
+  </div>
+  <div class="service-actions" id="crypto-actions"></div>
+</div></main>
+<!-- footer -->
+<script type="module" src="../assets/js/crypto-payment.js"></script>
+<script type="module" src="../assets/js/storefront.js"></script>
+</body>
+</html>

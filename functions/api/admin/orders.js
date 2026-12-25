@@ -1,12 +1,15 @@
 import { IS_AUTOMATIC, deliverItem, messageCustomer, withDelivery } from "../../_delivery.js";
+import { COINS, coinsOnSale, formatUnits } from "../../_chains.js";
+import { checkPayments, confirmPaid, paymentView } from "../../_crypto.js";
 import { isEmailOnly } from "../../_accounts.js";
 import { emailReady } from "../../_email.js";
 import { bool, error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
-  const [orders, items] = await env.DB.batch([
+  if (coinsOnSale(env).length) waitUntil(checkPayments(env, request, waitUntil).catch(() => {}));
+  const [orders, items, payments, unmatched] = await env.DB.batch([
     env.DB.prepare(
       `SELECT orders.id, orders.discord_id, users.username, COALESCE(email_logins.email, users.email) AS account_email, orders.customer_email, orders.amount_cents, orders.currency,
               orders.state, orders.created_at
@@ -19,12 +22,26 @@ export async function onRequestGet({ request, env }) {
               EXISTS (SELECT 1 FROM product_delivery WHERE product_id = order_items.product_id AND ${IS_AUTOMATIC}) AS automatic
          FROM order_items WHERE order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 100) ORDER BY position`
     ),
+    env.DB.prepare("SELECT * FROM crypto_payments WHERE order_id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 100)"),
+    env.DB.prepare("SELECT coin, txid, amount_units, block_time FROM crypto_transactions WHERE order_id IS NULL AND dismissed = 0 AND amount_units > 0 ORDER BY block_time DESC LIMIT 100"),
   ]);
   const lines = await withDelivery(env, items.results);
+  const cryptoFor = (orderId) => {
+    const row = payments.results.find((payment) => payment.order_id === orderId);
+    if (!row || !COINS[row.coin]) return null;
+    const { amount, symbol, transactionUrl } = paymentView(row);
+    return { amount: `${amount} ${symbol}`, transactionUrl };
+  };
   return json({
     discordMessages: Boolean(env.DISCORD_BOT_TOKEN),
     emailMessages: emailReady(env),
-    orders: orders.results.map((order) => ({ ...order, items: lines.filter((item) => item.order_id === order.id) })),
+    // Strangers send tiny amounts to public addresses as spam, so those are left out.
+    unmatched: unmatched.results.filter((row) => COINS[row.coin] && row.amount_units >= COINS[row.coin].smallest).map((row) => ({
+      coin: row.coin, txid: row.txid, receivedAt: row.block_time,
+      amount: `${formatUnits(row.amount_units, COINS[row.coin].decimals)} ${COINS[row.coin].symbol}`,
+      transactionUrl: COINS[row.coin].transactionUrl(row.txid),
+    })),
+    orders: orders.results.map((order) => ({ ...order, crypto: cryptoFor(order.id), items: lines.filter((item) => item.order_id === order.id) })),
   });
 }
 
@@ -32,6 +49,8 @@ export async function onRequestGet({ request, env }) {
  * { action: "save", itemId, details, delivered }  records a delivery made by hand
  * { action: "automatic", itemId }                 delivers from the product's keys and its file or link
  * { action: "message", itemId }                   sends the order's Discord message or email again
+ * { action: "paid", orderId }                     confirms a crypto payment the store could not match
+ * { action: "dismiss", coin, txid }               hides money that belongs to no order
  */
 export async function onRequestPost({ request, env, waitUntil }) {
   const auth = await requireAdmin(request, env);
@@ -39,6 +58,21 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!(await sameOrigin(request))) return error("Request origin was rejected.", 403);
   let body;
   try { body = await request.json(); } catch { return error("Send valid JSON."); }
+  if (body.action === "paid") {
+    const orderId = text(body.orderId, 80);
+    const order = await env.DB.prepare(
+      "SELECT orders.state, txid FROM orders JOIN crypto_payments ON crypto_payments.order_id = orders.id WHERE orders.id = ?"
+    ).bind(orderId).first();
+    if (!order) return error("Choose an order that is paid with crypto.", 404);
+    if (!["pending", "failed"].includes(order.state)) return error("This order is already paid.", 409);
+    await confirmPaid(env, request, waitUntil, orderId, order.txid || "");
+    return json({ ok: true });
+  }
+  if (body.action === "dismiss") {
+    await env.DB.prepare("UPDATE crypto_transactions SET dismissed = 1 WHERE coin = ? AND txid = ? AND order_id IS NULL")
+      .bind(text(body.coin, 10), text(body.txid, 120)).run();
+    return json({ ok: true });
+  }
   const id = text(body.itemId, 80);
   const read = () => env.DB.prepare(
     `SELECT order_items.order_id, order_items.delivered_at, orders.state, orders.discord_id,

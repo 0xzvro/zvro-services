@@ -12,6 +12,7 @@ const day = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" 
 
 function orderState(order) {
   if (order.state === "refunded") return ["refunded", "Refunded"];
+  if (order.awaitingPayment) return ["pending", "Waiting for payment"];
   if (order.state === "pending") return ["pending", "Payment processing"];
   const delivered = order.items.filter((item) => item.deliveredAt).length;
   if (delivered === order.items.length) return ["delivered", "Delivered"];
@@ -80,7 +81,13 @@ function orderCard(order) {
   const items = el("ul", "order-items", ...order.items.map((item) => el("li", "",
     el("p", "order-item-title", el("strong", "", item.title), item.quantity > 1 ? ` × ${item.quantity}` : ""),
     ...delivery(item, order.state))));
-  return el("li", "service-panel order-card", head, items);
+  const card = el("li", "service-panel order-card", head, items);
+  if (order.payUrl) {
+    const pay = el("a", "button small", order.awaitingPayment ? "Finish paying" : "Follow the payment");
+    pay.href = order.payUrl;
+    card.append(el("div", "service-actions", pay));
+  }
+  return card;
 }
 
 export async function showOrders(section) {

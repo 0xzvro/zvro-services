@@ -86,3 +86,25 @@
 .delivery-progress progress::-webkit-progress-bar { background: var(--color-surface-3); }
 .delivery-progress progress::-webkit-progress-value { background: var(--color-accent-soft); }
 .delivery-progress progress::-moz-progress-bar { background: var(--color-accent-soft); }
+
+/* Crypto payment */
+.crypto-layout { display: grid; gap: var(--space-7); margin-top: var(--space-6); }
+.crypto-layout[hidden] { display: none; }
+.crypto-panel { display: grid; align-items: center; gap: var(--space-6); }
+.crypto-qr { width: min(100%, 15rem); overflow: hidden; border-radius: var(--radius-md); background: #fff; }
+.crypto-qr svg { display: block; width: 100%; height: auto; }
+.crypto-details { display: grid; gap: var(--space-4); min-width: 0; }
+.crypto-details dt { color: var(--color-text-muted); font-size: var(--text-sm); }
+.crypto-details dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-variant-numeric: tabular-nums; }
+.crypto-details code { min-width: 0; font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }
+#crypto-amount { font-size: var(--text-xl); font-weight: var(--weight-bold); letter-spacing: -.02em; }
+.crypto-notes { display: grid; gap: var(--space-4); margin-top: var(--space-4); color: var(--color-text-soft); }
+.crypto-notes strong { color: var(--color-text); font-weight: var(--weight-medium); }
+@media (min-width: 720px) { .crypto-panel { grid-template-columns: 15rem minmax(0, 1fr); } }
+@media (min-width: 1000px) { .crypto-layout { grid-template-columns: minmax(0, 1.9fr) minmax(16rem, 1fr); align-items: start; } }
+
+/* Crypto on the Dev page */
+.order-transaction { color: var(--color-text); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: .25em; }
+.order-crypto { margin-top: var(--space-3); }
+.order-unmatched { margin-block: var(--space-4) var(--space-6); padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.order-unmatched[hidden] { display: none; }

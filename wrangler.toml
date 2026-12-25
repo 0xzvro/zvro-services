@@ -14,6 +14,11 @@ ADMIN_SESSION_TTL_SECONDS = "3600"
 EMAIL_FROM = "Zvro Services <noreply@mail.zvroservices.ink>"
 # Sign-in codes per day. Resend's free plan sends 100 emails a day, so this leaves 20 for orders.
 EMAIL_DAILY_CODES = "80"
+# The store's public receiving addresses. Crypto payments go straight to them. An empty one turns that coin off.
+CRYPTO_BTC_ADDRESS = "bc1q7qtfagsedamc7fhgyr03yuvaw28uzzdxf0trwh"
+CRYPTO_SOL_ADDRESS = "2ZLmbqub8evdtUovu2DGWPT8mWE5wNkzbcPntaBBMUx8"
+# USDT on the Tron network (TRC-20).
+CRYPTO_USDT_TRON_ADDRESS = "TQVnuXGBV7mY1wMNUBRoPLvYYYCTuVnhie"
 
 [[d1_databases]]
 binding = "DB"

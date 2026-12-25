@@ -1,6 +1,8 @@
+import { coinsOnSale } from "../_chains.js";
+import { checkPayments } from "../_crypto.js";
 import { bool, categoryView, error, json, productView } from "../_shared.js";
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   if (!env.DB) return error("Store database is not connected yet.", 503);
   const [categoryRows, productRows] = await Promise.all([
     env.DB.prepare("SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order, title").all(),
@@ -14,7 +16,10 @@ export async function onRequestGet({ env }) {
     ).all(),
   ]);
   const products = productRows.results.map((row) => ({ ...productView(row), soldOut: bool(row.sold_out) }));
+  // Finishes crypto orders whose customer has closed the payment page.
+  if (coinsOnSale(env).length) waitUntil(checkPayments(env, request, waitUntil).catch(() => {}));
   return json({
+    payments: { card: Boolean(env.STRIPE_SECRET_KEY), crypto: coinsOnSale(env) },
     categories: categoryRows.results.map((row) => ({
       ...categoryView(row),
       products: products.filter((product) => product.categoryId === row.id),
