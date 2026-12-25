@@ -63,9 +63,9 @@ export async function onRequestGet({ request, env }) {
   const expiresAt = new Date(Date.now() + sessionTtl * 1000).toISOString();
   await env.DB.prepare("INSERT INTO sessions (token_hash, discord_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
     .bind(await sha256(sessionToken), String(discordUser.id), timestamp, expiresAt).run();
-  const response = Response.redirect(`${siteUrl(env, request)}/account.html`, 302);
-  response.headers.append("Set-Cookie", cookie("__Host-zvro_session", sessionToken, sessionTtl));
-  response.headers.append("Set-Cookie", cookie("zvro_oauth_state", "", 0));
-  response.headers.append("Set-Cookie", cookie("zvro_oauth_verifier", "", 0));
-  return response;
+  const headers = new Headers({ location: `${siteUrl(env, request)}/account.html` });
+  headers.append("Set-Cookie", cookie("__Host-zvro_session", sessionToken, sessionTtl));
+  headers.append("Set-Cookie", cookie("zvro_oauth_state", "", 0));
+  headers.append("Set-Cookie", cookie("zvro_oauth_verifier", "", 0));
+  return new Response(null, { status: 302, headers });
 }

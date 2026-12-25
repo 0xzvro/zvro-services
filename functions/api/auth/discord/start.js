@@ -18,8 +18,8 @@ export async function onRequestGet({ request, env }) {
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", await challengeFor(verifier));
   url.searchParams.set("code_challenge_method", "S256");
-  const response = Response.redirect(url.toString(), 302);
-  response.headers.append("Set-Cookie", cookie("zvro_oauth_state", state, 600));
-  response.headers.append("Set-Cookie", cookie("zvro_oauth_verifier", verifier, 600));
-  return response;
+  const headers = new Headers({ location: url.toString() });
+  headers.append("Set-Cookie", cookie("zvro_oauth_state", state, 600));
+  headers.append("Set-Cookie", cookie("zvro_oauth_verifier", verifier, 600));
+  return new Response(null, { status: 302, headers });
 }
