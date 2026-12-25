@@ -1,1 +1,48 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101014"><title>Checkout received — Zvro Services</title><link rel="icon" type="image/png" href="../assets/img/zv-logo.png"><link rel="stylesheet" href="../assets/fonts/fonts.css"><link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="../catalog.css"><link rel="stylesheet" href="../pages.css"></head><body><header class="site-header"><a class="brand" href="../"><img src="../assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><nav class="site-nav"><a class="nav-link" href="../">Store</a><a class="nav-link" href="../status.html">Status</a><a class="discord-button" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer" aria-label="Join Zvro Services on Discord" title="Join our Discord"><img src="/assets/img/discord-symbol.svg" alt=""><span class="sr-only">Join Discord</span></a></nav></header><main class="page-shell"><p class="eyebrow"><span class="eyebrow-mark"></span> ZVRO SERVICES <span class="eyebrow-rule"></span> CHECKOUT</p><h1>Thanks for your order.</h1><p class="page-lede">Stripe has returned you to the store. Your order will show as paid once payment confirmation reaches us.</p><section class="account-card"><p class="page-muted">For help with an order, contact us in Discord and include the email used at checkout.</p><a class="page-button" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer">Open Discord</a></section></main><footer class="site-footer"><a class="brand footer-brand" href="../"><img src="../assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><span class="copyright">© 2026 Zvro Services</span><a class="footer-top" href="../#products">Browse products <span aria-hidden="true">↗</span></a></footer></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Thanks for your order — Zvro Services</title>
+  <link rel="icon" type="image/png" href="../assets/img/zv-logo.png">
+  <link rel="stylesheet" href="../assets/fonts/fonts.css">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../assets/css/service-pages.css">
+  <link rel="stylesheet" href="../assets/css/orders.css">
+</head>
+<body>
+<!-- header -->
+<main id="main" tabindex="-1" class="service-page"><div class="container">
+  <div class="checkout-layout" id="checkout-returned">
+    <header class="service-intro">
+      <h1>Thanks for your order.</h1>
+      <p id="checkout-state" role="status">You’re back from Stripe’s checkout. We’re waiting for Stripe to confirm the payment.</p>
+      <div class="service-actions">
+        <a class="button" href="../account.html#account-orders">See your orders</a>
+        <a class="button secondary" href="../#products">Back to the store</a>
+      </div>
+    </header>
+    <section class="service-panel" aria-labelledby="next-heading">
+      <h2 id="next-heading">What happens now</h2>
+      <ol class="checkout-steps">
+        <li><h3>Stripe confirms the payment</h3><p>This happens between Stripe and the store. You can close this page.</p></li>
+        <li><h3>Your order arrives on your profile</h3><p>Keys and downloads show up under Your orders. Some products are delivered by hand and take longer.</p></li>
+        <li><h3>Need a hand? Ask in Discord</h3><p>Have your order number ready. Never post a key in a public channel.</p></li>
+      </ol>
+    </section>
+  </div>
+  <div class="service-intro" id="checkout-missing" hidden>
+    <h1>No checkout to show</h1>
+    <p>This page appears after you return from checkout. If you’ve already ordered and need help, message us in Discord.</p>
+    <div class="service-actions">
+      <a class="button" href="../#products">Browse products</a>
+      <a class="button secondary" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer">Open Discord<span class="sr-only"> (opens in a new tab)</span></a>
+    </div>
+  </div>
+</div></main>
+<!-- footer -->
+<script type="module" src="../assets/js/checkout-success.js"></script>
+<script type="module" src="../assets/js/storefront.js"></script>
+</body>
+</html>

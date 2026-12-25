@@ -1,0 +1,130 @@
+/* Status, account and checkout return pages. Built on the tokens in tokens.css. */
+.service-page { padding-block: clamp(2.5rem, 1.5rem + 4vw, 5.5rem) var(--space-section); }
+.service-page p { color: var(--color-text-soft); }
+.service-page h2 { font-size: var(--text-xl); }
+.service-page h3 { font-size: var(--text-md); line-height: 1.5; letter-spacing: 0; }
+.service-page :is(h2, h3, p, dd) { overflow-wrap: anywhere; }
+.service-page .service-title { margin-bottom: var(--space-5); font-size: var(--text-xl); line-height: var(--leading-snug); letter-spacing: var(--tracking-title); }
+
+.service-intro > p { max-width: 54ch; margin-top: var(--space-5); font-size: var(--text-lg); }
+.service-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
+.service-panel { padding: clamp(1.375rem, 1rem + 1.6vw, 2.25rem); border-radius: var(--radius-lg); background: var(--color-surface); }
+.service-link { display: inline-block; padding-block: .625rem; color: var(--color-accent-soft); font-weight: var(--weight-medium); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.service-link:hover { color: var(--color-accent-hover); }
+.service-page .service-error { color: var(--color-danger); }
+
+.state-icon { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Overall status */
+.overall {
+  --tone: var(--color-unknown);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-5) clamp(1.125rem, 2.6vw, 2rem);
+  padding: clamp(1.5rem, 1rem + 2.6vw, 3.25rem);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(90% 150% at 0 0, color-mix(in srgb, var(--tone) 9%, transparent), transparent 62%),
+    var(--color-surface);
+}
+.overall[data-state="operational"] { --tone: var(--color-status-operational); }
+.overall[data-state="updating"] { --tone: var(--color-status-updating); }
+.overall[data-state="down"] { --tone: var(--color-status-down); }
+.overall[data-state="maintenance"] { --tone: var(--color-status-maintenance); }
+.overall[data-state="limited"] { --tone: var(--color-status-limited); }
+.overall-icon .status-icon { width: clamp(2.375rem, 5.4vw, 4.25rem); height: clamp(2.375rem, 5.4vw, 4.25rem); }
+.overall-icon .status-icon path { stroke-width: 1.9; }
+.overall-copy strong {
+  display: block;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.04;
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+.overall-copy p { max-width: 60ch; margin-top: var(--space-4); }
+.overall-meta { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.overall-meta p { font-size: var(--text-sm); }
+.overall-meta p:empty { display: none; }
+.overall-meta .button[aria-disabled] { color: var(--color-text-muted); }
+
+/* Status sections: headings sit in the margin, content shares one edge */
+.service-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--space-4) var(--space-6); margin-top: var(--space-section); }
+.status-row { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: var(--space-2) var(--space-5); padding-block: 1.25rem; border-bottom: var(--border); }
+.status-row:first-child { padding-top: .125rem; }
+.status-row .status-badge { align-self: start; }
+.status-row-copy { min-width: 0; }
+.status-row-copy p { max-width: 62ch; }
+.service-page time { color: var(--color-text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+
+/* Incident timeline */
+.incident { --tone: var(--color-status-updating); position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 1.125rem; padding-bottom: 2.25rem; }
+.incident:last-child { padding-bottom: 0; }
+.incident[data-state="investigating"] { --tone: var(--color-status-down); }
+.incident[data-state="resolved"] { --tone: var(--color-unknown); }
+.incident-state { color: var(--tone); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.5rem; }
+.incident:not(:last-child)::before { content: ""; position: absolute; top: 2.75rem; bottom: .5rem; left: 1.125rem; border-left: var(--border-strong); }
+.incident-marker { display: grid; place-items: center; height: 2.25rem; background: color-mix(in srgb, var(--tone) 14%, transparent); border-radius: 50%; color: var(--tone); }
+.incident-marker .state-icon { width: 1.125rem; height: 1.125rem; }
+.incident-body { padding-top: .375rem; }
+.incident-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-5); }
+.incident-head h3:focus { outline: none; }
+.incident-message { max-width: 66ch; margin-top: var(--space-1); white-space: pre-line; }
+.incident-times { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin-top: var(--space-2); }
+#status-incidents > .button { margin: var(--space-6) 0 0 3.375rem; }
+
+.service-empty { padding: .125rem 0 var(--space-5); border-bottom: var(--border); }
+.service-empty strong { font-weight: var(--weight-bold); }
+
+/* Account */
+.account-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: var(--space-7) clamp(2rem, 6vw, 5rem); margin-top: var(--space-7); }
+.account-person { display: flex; align-items: center; gap: 1.25rem; }
+.account-person > div { min-width: 0; }
+.account-person h2 { font-size: var(--text-2xl); line-height: 1.15; }
+.account-avatar {
+  position: relative; flex: none;
+  display: grid; place-items: center;
+  width: 4.75rem; height: 4.75rem;
+  overflow: hidden; border-radius: 50%;
+  background: var(--color-accent-soft); color: var(--color-accent-ink);
+  font-size: 2rem; font-weight: var(--weight-bold); line-height: 1;
+}
+.account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--color-surface-3); }
+.account-facts { margin-top: var(--space-6); border-top: var(--border); }
+.account-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-5); padding-block: .875rem; border-bottom: var(--border); }
+.account-facts dt { color: var(--color-text-soft); }
+.account-facts .is-mono { font-family: var(--font-mono); font-size: .9375rem; }
+.account-notice { max-width: 48ch; margin-top: var(--space-2); }
+.account-side { display: grid; gap: 2.25rem; }
+.account-side h2 { font-size: var(--text-lg); }
+.account-side p { margin-top: var(--space-1); }
+.account-side .button { margin-top: var(--space-4); }
+.account-side .service-error:not(:empty) { margin-top: var(--space-3); }
+
+/* Checkout return */
+.checkout-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: var(--space-7) clamp(2rem, 6vw, 5.5rem); }
+.checkout-steps { margin-top: var(--space-5); counter-reset: step; }
+.checkout-steps li { position: relative; padding: 0 0 1.75rem 3.25rem; counter-increment: step; }
+.checkout-steps li:last-child { padding-bottom: 0; }
+.checkout-steps li::before { content: counter(step); position: absolute; top: -.25rem; left: 0; display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--color-fill); border-radius: 50%; color: var(--color-accent-soft); font: var(--weight-medium) var(--text-sm) / 1 var(--font-mono); }
+.checkout-steps li:not(:last-child)::after { content: ""; position: absolute; top: 2.25rem; bottom: .75rem; left: 1rem; border-left: var(--border-strong); }
+
+/* Loading */
+.service-skeleton { display: grid; gap: var(--space-3); }
+.service-skeleton .skeleton { height: 4.5rem; }
+.account-skeleton { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); align-content: start; gap: .625rem 1.25rem; min-height: 17rem; }
+.account-skeleton .skeleton:first-child { grid-row: span 2; height: 4.75rem; border-radius: 50%; }
+.account-skeleton .skeleton:nth-child(2) { align-self: end; width: min(14rem, 90%); height: 1.75rem; }
+.account-skeleton .skeleton:nth-child(3) { width: min(8rem, 60%); height: 1rem; }
+
+@media (max-width: 860px) {
+  .service-section, .account-layout, .checkout-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .overall { grid-template-columns: minmax(0, 1fr); }
+  .overall-meta { grid-column: 1; }
+  .status-row { grid-template-columns: minmax(0, 1fr); }
+  .service-actions .button { flex: 1 1 100%; }
+  #status-incidents > .button { margin-left: 0; }
+}

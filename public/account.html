@@ -1,1 +1,50 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101014"><title>Your account — Zvro Services</title><link rel="icon" type="image/png" href="./assets/img/zv-logo.png"><link rel="stylesheet" href="./assets/fonts/fonts.css"><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./catalog.css"><link rel="stylesheet" href="./pages.css"></head><body><header class="site-header"><a class="brand" href="./"><img src="./assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><nav class="site-nav" aria-label="Main navigation"><a class="nav-link" href="./">Store</a><a class="nav-link" href="./status.html">Status</a><a class="discord-button" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer" aria-label="Join Zvro Services on Discord" title="Join our Discord"><img src="/assets/img/discord-symbol.svg" alt=""><span class="sr-only">Join Discord</span></a><button class="nav-link" id="account-logout" type="button">Sign out</button></nav></header><main class="page-shell"><p class="eyebrow"><span class="eyebrow-mark"></span> ZVRO SERVICES <span class="eyebrow-rule"></span> ACCOUNT</p><h1>Your account</h1><p class="page-lede">Signed in with Discord.</p><section class="account-card" id="account-card"><p class="page-muted">Loading your account…</p></section></main><footer class="site-footer"><a class="brand footer-brand" href="./"><img src="./assets/img/zv-logo.png" alt=""><span>ZVRO<small>SERVICES</small></span></a><span class="copyright">© 2026 Zvro Services</span><a class="footer-top" href="./#products">Browse products <span aria-hidden="true">↗</span></a></footer><script type="module" src="./assets/js/account.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Your account — Zvro Services</title>
+  <link rel="icon" type="image/png" href="./assets/img/zv-logo.png">
+  <link rel="stylesheet" href="./assets/fonts/fonts.css">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./assets/css/service-pages.css">
+  <link rel="stylesheet" href="./assets/css/orders.css">
+</head>
+<body>
+<!-- header -->
+<main id="main" tabindex="-1" class="service-page"><div class="container">
+  <header class="service-intro">
+    <h1>Your account</h1>
+    <p id="account-lede">Loading your account…</p>
+  </header>
+  <div class="account-layout">
+    <div class="account-main">
+    <section class="service-panel" id="account-card" aria-label="Account details" aria-busy="true">
+      <div class="account-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+    </section>
+    <section class="account-orders" id="account-orders" aria-labelledby="account-orders-title" hidden>
+      <h2 id="account-orders-title">Your orders</h2>
+      <div id="account-orders-list"><div class="service-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span></div></div>
+    </section>
+    </div>
+    <aside class="account-side">
+      <section>
+        <h2>Help with an order</h2>
+        <p>Message us in Discord with the order number. Never post a key or your email in a public channel.</p>
+        <a class="service-link" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer">Open Discord<span class="sr-only"> (opens in a new tab)</span></a>
+      </section>
+      <section id="account-session" hidden>
+        <h2>Sign out</h2>
+        <p>This ends your session in this browser.</p>
+        <button class="button secondary" id="account-logout" type="button">Sign out</button>
+        <p class="service-error" id="account-logout-error" role="alert"></p>
+      </section>
+    </aside>
+  </div>
+</div></main>
+<!-- footer -->
+<script type="module" src="./assets/js/account.js"></script>
+<script type="module" src="./assets/js/storefront.js"></script>
+</body>
+</html>
