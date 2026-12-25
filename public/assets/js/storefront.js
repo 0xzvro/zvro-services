@@ -1,3 +1,9 @@
+import { statusBadge, statusIcon, statusInfo } from "./statuses.js";
+
+const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
+const BUILT_IN = ["r6", "rust", "hwid"];
+const HOME_LIMIT = 6;
+
 const formatMoney = (cents, currency = "usd") => {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(Number(cents || 0) / 100);
@@ -6,146 +12,268 @@ const formatMoney = (cents, currency = "usd") => {
   }
 };
 
-const categoryHref = (slug) => {
-  if (["r6", "rust", "hwid"].includes(slug)) return `./categories/${slug}.html`;
-  return `./category.html?slug=${encodeURIComponent(slug)}`;
-};
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+export const productHref = (product) => `/product.html?slug=${encodeURIComponent(product.slug)}`;
+export const categoryHref = (slug) => (BUILT_IN.includes(slug) ? `/categories/${slug}.html` : `/category.html?slug=${encodeURIComponent(slug)}`);
+const defaultArt = (slug) => `/assets/img/categories/${BUILT_IN.includes(slug) ? slug : "default"}.svg`;
+const lowestPrice = (products) => products.filter((item) => Number(item.priceCents) > 0).sort((a, b) => a.priceCents - b.priceCents)[0];
 
-function createCategoryCard(category, index) {
-  const link = document.createElement("a");
-  link.className = "product-card";
-  link.href = categoryHref(category.slug);
-  const art = document.createElement("div");
-  art.className = "product-art";
-  const image = document.createElement("img");
-  image.src = category.imageUrl || "/assets/img/categories/r6.svg";
-  image.alt = "";
-  const label = document.createElement("span");
-  label.className = "art-index";
-  label.textContent = `${String(index + 1).padStart(2, "0")} / CATEGORY`;
-  const open = document.createElement("span");
-  open.className = "art-open";
-  open.textContent = "↗";
-  open.setAttribute("aria-hidden", "true");
-  art.append(image, label, open);
-  const info = document.createElement("div");
-  info.className = "product-info";
-  const copy = document.createElement("div");
-  const sub = document.createElement("small");
-  sub.textContent = category.description || "CATEGORY";
-  const title = document.createElement("h2");
-  title.textContent = category.title;
-  copy.append(sub, title);
-  const action = document.createElement("span");
-  action.className = "card-action";
-  action.innerHTML = "View category <b aria-hidden=\"true\">→</b>";
-  info.append(copy, action);
-  link.append(art, info);
+export function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function discordLink(label, className) {
+  const link = el("a", className, label);
+  link.href = DISCORD_URL;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
   return link;
 }
 
-function createProductCard(product) {
-  const card = document.createElement("article");
-  card.className = "listing-card";
-  const image = document.createElement("img");
-  image.className = "listing-image";
-  image.src = product.imageUrl || "/assets/img/categories/r6.svg";
+// Artwork is decorative: the title is always next to it. A missing upload falls back to the default art.
+export function artwork(url, slug) {
+  const image = el("img");
   image.alt = "";
-  const content = document.createElement("div");
-  content.className = "listing-content";
-  const title = document.createElement("h3");
-  title.textContent = product.title;
-  const description = document.createElement("p");
-  description.textContent = product.description || "";
-  const price = document.createElement("strong");
-  price.className = "listing-price";
-  price.textContent = Number(product.priceCents) > 0 ? formatMoney(product.priceCents, product.currency) : "Price to be announced";
-  const checkout = document.createElement("button");
-  checkout.type = "button";
-  checkout.className = "checkout-button";
-  checkout.dataset.checkoutId = product.id;
-  checkout.disabled = Number(product.priceCents) <= 0;
-  checkout.textContent = checkout.disabled ? "Unavailable" : "Checkout ↗";
-  content.append(title, description, price, checkout);
-  card.append(image, content);
-  return card;
+  image.width = 1200;
+  image.height = 900;
+  image.decoding = "async";
+  image.addEventListener("error", () => { image.src = defaultArt(slug); }, { once: true });
+  image.src = url || defaultArt(slug);
+  return image;
 }
 
-async function loadCatalog() {
+/* Cards */
+
+function createCategoryCard(category) {
+  const link = el("a", "category-card");
+  link.href = categoryHref(category.slug);
+  const copy = el("div", "category-copy", el("h3", "", category.title));
+  if (category.description) copy.append(el("span", "category-note", category.description));
+  const from = lowestPrice(category.products);
+  const count = category.products.length ? plural(category.products.length, "product", "products") : "No products yet";
+  copy.append(el("span", "category-meta", from ? `${count}, from ${formatMoney(from.priceCents, from.currency)}` : count));
+  link.append(el("span", "category-art", artwork(category.imageUrl, category.slug)), copy);
+  return link;
+}
+
+function addButton(product) {
+  const button = el("button", "button", "Add to cart");
+  button.type = "button";
+  button.dataset.cartAdd = product.id;
+  button.setAttribute("aria-label", `Add to cart: ${product.title}`);
+  return button;
+}
+
+// Price and buttons, for a card or the product page.
+export function buyArea(product) {
+  const priced = Number(product.priceCents) > 0;
+  const down = product.status === "down";
+  const forSale = priced && !down;
+  const buy = el("div", "listing-buy");
+  if (priced && down) {
+    // No checkout hook here: a product that is down can't be bought.
+    const button = el("button", "button", "Unavailable");
+    button.type = "button";
+    button.disabled = true;
+    button.setAttribute("aria-label", `Unavailable: ${product.title}`);
+    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), button);
+  } else if (forSale && product.soldOut) {
+    const button = el("button", "button", "Out of stock");
+    button.type = "button";
+    button.disabled = true;
+    button.setAttribute("aria-label", `Out of stock: ${product.title}`);
+    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), button);
+  } else if (forSale) {
+    // assets/js/cart-panel.js handles data-cart-add on every page.
+    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), addButton(product));
+  } else {
+    const ask = discordLink("Ask on Discord", "button secondary");
+    ask.setAttribute("aria-label", `Ask about ${product.title} on Discord`);
+    buy.append(el("span", "listing-price is-pending", "No price yet"), ask);
+  }
+  return buy;
+}
+
+export function createProductCard(product, category, showCategory = false) {
+  const body = el("div", "listing-content");
+  if (showCategory) body.append(el("p", "listing-category", category.title));
+  const title = el("a", "", product.title);
+  title.href = productHref(product);
+  body.append(el("h3", "", title), statusBadge(product.status));
+  if (product.description) body.append(el("p", "listing-description", product.description));
+
+  body.append(buyArea(product));
+  return el("article", "listing-card", el("div", "listing-art", artwork(product.imageUrl, category.slug)), body);
+}
+
+export const listingGrid = (cards) => el("div", "listing-grid", ...cards);
+
+function skeletonGrid(count) {
+  const grid = listingGrid(Array.from({ length: count }, () => el("div", "listing-card is-loading",
+    el("div", "listing-art skeleton"),
+    el("div", "listing-content", el("span", "skeleton line-title"), el("span", "skeleton line-text"), el("span", "skeleton line-buy")))));
+  grid.setAttribute("aria-hidden", "true");
+  return grid;
+}
+
+export function emptyListing(title, text, ...actions) {
+  const box = el("div", "empty-listing", el("h3", "", title), el("p", "", text));
+  if (actions.length) box.append(el("div", "empty-actions", ...actions));
+  return box;
+}
+
+export function loadFailed(retry) {
+  const button = el("button", "button", "Try again");
+  button.type = "button";
+  button.addEventListener("click", retry);
+  return emptyListing("Products didn’t load", "The store catalog isn’t responding right now.", button, discordLink("Ask on Discord", "button secondary"));
+}
+
+/* Catalog */
+
+export async function loadCatalog() {
   const response = await fetch("/api/catalog", { headers: { accept: "application/json" } });
-  if (!response.ok) return null;
-  return response.json();
+  if (!response.ok) throw new Error("Catalog unavailable");
+  const catalog = await response.json();
+  if (!Array.isArray(catalog?.categories)) throw new Error("Catalog unavailable");
+  return catalog.categories;
 }
 
-async function hydrateCategoryGrid() {
+// Take one product from each category in turn, so the home page shows a mix.
+function mixProducts(categories, limit) {
+  const picks = [];
+  const deepest = Math.max(0, ...categories.map((category) => category.products.length));
+  for (let row = 0; row < deepest; row += 1) {
+    for (const category of categories) {
+      if (category.products[row] && picks.length < limit) picks.push([category.products[row], category]);
+    }
+  }
+  return picks;
+}
+
+async function hydrateHome() {
   const grid = document.querySelector("#products .product-grid");
-  if (!grid) return;
+  const listings = document.querySelector("#home-products");
+  if (!grid || !listings) return;
+  listings.setAttribute("aria-busy", "true");
+  listings.replaceChildren(skeletonGrid(3));
   try {
-    const catalog = await loadCatalog();
-    if (!catalog?.categories) return;
-    grid.replaceChildren(...catalog.categories.map(createCategoryCard));
-    const count = document.querySelector(".catalog-count strong");
-    if (count) count.textContent = String(catalog.categories.length).padStart(2, "0");
-    const results = document.querySelector(".results-count");
-    if (results) results.textContent = `${catalog.categories.length} categories`;
+    const categories = await loadCatalog();
+    if (categories.length) {
+      grid.replaceChildren(...categories.map(createCategoryCard));
+      const results = document.querySelector(".results-count");
+      if (results) results.textContent = plural(categories.length, "category", "categories");
+    }
+    const picks = mixProducts(categories, HOME_LIMIT);
+    listings.replaceChildren(picks.length
+      ? listingGrid(picks.map(([product, category]) => createProductCard(product, category, true)))
+      : emptyListing("No products listed yet", "New products show up here as soon as they are added.", discordLink("Ask on Discord", "button secondary")));
   } catch {
-    // Keep the bundled starter categories visible when the database is not connected.
+    // The built-in category links stay in place when the catalog can't be reached.
+    listings.replaceChildren(loadFailed(hydrateHome));
+  }
+  listings.removeAttribute("aria-busy");
+}
+
+function showCategory(category, categories) {
+  const set = (selector, text) => {
+    const node = document.querySelector(selector);
+    if (node) node.textContent = text;
+  };
+  document.title = `${category.title} — Zvro Services`;
+  set(".category-page h1", category.title);
+  set(".category-subtitle", category.description || "");
+  set(".breadcrumb [aria-current]", category.title);
+  set(".listing-head h2", `${category.title} products`);
+  set(".listing-head span", plural(category.products.length, "product", "products"));
+  const cover = document.querySelector(".category-cover img");
+  if (cover) {
+    const image = artwork(category.imageUrl, category.slug);
+    image.id = cover.id;
+    if (image.getAttribute("src") !== cover.getAttribute("src")) cover.replaceWith(image);
+  }
+  const others = categories.filter((item) => item.slug !== category.slug);
+  const list = document.querySelector(".other-list");
+  if (list) {
+    list.replaceChildren(...others.map((item) => {
+      const link = el("a", "other-category", artwork(item.imageUrl, item.slug),
+        el("span", "", el("strong", "", item.title), el("small", "", item.description || "")));
+      link.href = categoryHref(item.slug);
+      return link;
+    }));
+    list.closest(".other-categories").hidden = !others.length;
   }
 }
 
 async function hydrateCategoryPage() {
+  const area = document.querySelector("#category-products");
+  if (!area) return;
   const slug = document.body.dataset.categorySlug || new URLSearchParams(location.search).get("slug");
-  if (!slug) return;
+  const browse = el("a", "button", "Browse categories");
+  browse.href = "/#products";
+  if (!slug) {
+    area.replaceChildren(emptyListing("No category selected", "Choose one of the categories to see its products.", browse));
+    return;
+  }
+  area.setAttribute("aria-busy", "true");
+  area.replaceChildren(skeletonGrid(3));
   try {
-    const catalog = await loadCatalog();
-    const category = catalog?.categories?.find((item) => item.slug === slug);
-    if (!category) return;
-    document.title = `${category.title} — Zvro Services`;
-    const heading = document.querySelector(".category-page h1");
-    if (heading) heading.textContent = category.title;
-    const subtitle = document.querySelector(".category-subtitle");
-    if (subtitle) subtitle.textContent = category.description;
-    const image = document.querySelector(".category-cover img");
-    if (image && category.imageUrl) image.src = category.imageUrl;
-    const listingHeading = document.querySelector(".listing-head h2");
-    if (listingHeading) listingHeading.textContent = `${category.title} products`;
-    const count = document.querySelector(".listing-head span");
-    if (count) count.textContent = `${category.products.length} ${category.products.length === 1 ? "listing" : "listings"}`;
-    const empty = document.querySelector(".empty-listing");
-    if (category.products.length && empty) {
-      const grid = document.createElement("div");
-      grid.className = "listing-grid";
-      grid.append(...category.products.map(createProductCard));
-      empty.replaceWith(grid);
-    } else if (!category.products.length && empty) {
-      empty.querySelector("p").textContent = `There are no ${category.title} products listed yet. Check back when the catalog is updated.`;
+    const categories = await loadCatalog();
+    const category = categories.find((item) => item.slug === slug);
+    if (!category) {
+      area.replaceChildren(emptyListing("This category isn’t available", "It may have been renamed or removed.", browse));
+      return;
     }
-    const crumb = document.querySelector("#category-breadcrumb");
-    if (crumb) crumb.textContent = category.title;
-    const label = document.querySelector("#category-label");
-    if (label) label.textContent = `${category.title.toUpperCase()} / CATEGORY`;
-    const listingTitle = document.querySelector("#category-listing-title");
-    if (listingTitle) listingTitle.textContent = `${category.title} products`;
-    const categoryCount = document.querySelector("#category-count");
-    if (categoryCount) categoryCount.textContent = `${category.products.length} ${category.products.length === 1 ? "listing" : "listings"}`;
-    if (new URLSearchParams(location.search).get("checkout") === "cancelled") {
-      const notice = document.createElement("p");
-      notice.className = "admin-message";
-      notice.textContent = "Checkout was cancelled. You can try again any time.";
-      document.querySelector(".listing-head")?.after(notice);
-    }
+    showCategory(category, categories);
+    area.replaceChildren(category.products.length
+      ? listingGrid(category.products.map((product) => createProductCard(product, category)))
+      : emptyListing(`No ${category.title} products yet`, "New products show up here as soon as they are added.", discordLink("Ask on Discord", "button secondary")));
   } catch {
-    const empty = document.querySelector(".empty-listing");
-    const message = empty?.querySelector("p");
-    if (message) message.textContent = "The catalog database is not connected yet.";
+    area.replaceChildren(loadFailed(hydrateCategoryPage));
+  } finally {
+    area.removeAttribute("aria-busy");
   }
 }
+
+function showCancelledNotice() {
+  if (new URLSearchParams(location.search).get("checkout") !== "cancelled") return;
+  const notice = el("p", "store-note", "Checkout was cancelled. You can try again any time.");
+  notice.setAttribute("role", "status");
+  document.querySelector(".listing-head")?.after(notice);
+}
+
+/* Live status */
+
+async function hydrateStatus() {
+  const strip = document.querySelector("#status-strip");
+  if (!strip) return;
+  const show = (state, text, components = []) => {
+    strip.dataset.state = state;
+    strip.querySelector(".status-summary").replaceChildren(statusIcon(state), el("strong", "", text));
+    strip.querySelector(".status-items").replaceChildren(...components.slice(0, 4).map((component) => el("li", "",
+      statusIcon(component.state), el("span", "", component.name), el("span", "status-word", statusInfo(component.state).name))));
+  };
+  try {
+    const response = await fetch("/api/status", { headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error("Status unavailable");
+    const status = await response.json();
+    show(status.state, statusInfo(status.state).headline, status.components || []);
+  } catch {
+    show("unknown", "Live status isn’t available right now");
+  }
+}
+
+/* Sign-in */
 
 async function hydrateSignIn() {
   const links = document.querySelectorAll(".login-link");
   if (!links.length) return;
   if (import.meta.env.DEV) {
     links.forEach((link) => link.addEventListener("click", (event) => {
+      if (!link.href.includes("/api/auth/")) return;
       event.preventDefault();
       window.alert("Discord sign-in is handled by Cloudflare Pages Functions, which this visual-only preview does not run. Start the Pages preview with npm run pages:dev after setting the Discord app credentials in your local Cloudflare settings.");
     }));
@@ -165,28 +293,8 @@ async function hydrateSignIn() {
   }
 }
 
-document.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-checkout-id]");
-  if (!button || button.disabled) return;
-  button.disabled = true;
-  const original = button.textContent;
-  button.textContent = "Opening checkout…";
-  try {
-    const response = await fetch("/api/checkout", {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ productId: button.dataset.checkoutId, quantity: 1 }),
-    });
-    const payload = await response.json();
-    if (!response.ok || !payload.url) throw new Error(payload.error || "Checkout is unavailable.");
-    location.assign(payload.url);
-  } catch (cause) {
-    window.alert(cause.message || "Checkout is unavailable. Please try again later.");
-    button.disabled = false;
-    button.textContent = original;
-  }
-});
-
-void hydrateCategoryGrid();
+void hydrateHome();
 void hydrateCategoryPage();
+void hydrateStatus();
 void hydrateSignIn();
+showCancelledNotice();
