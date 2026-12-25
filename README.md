@@ -16,7 +16,7 @@ The project is deployed to Cloudflare Pages at `https://zvroservices.ink`. The c
 - Core areas: **R6**, **Rust**, **HWID**.
 - The public interface should feel like one cohesive storefront, not a generic dashboard template.
 - Keep the layout structure editorial and deliberate: a clear header, strong large type, short supporting copy, category navigation, prominent artwork, focused content blocks, and a compact footer.
-- The visual identity is dark charcoal/near-black with restrained violet accents and off-white/light catalog surfaces. Avoid introducing unrelated green accents, generic neon gradients, or a new color system without a clear design reason.
+- The visual identity is black, grey, and white. The only bright colors are the five status colors, plus red for errors and delete buttons. Avoid boxed-in, blocky layouts: use spacing, soft fills, and rounded shapes instead of borders.
 - The ZV mark/logo is part of the brand. Keep it legible and do not distort it.
 - Discord should be represented in navigation with the current accessible Discord-symbol icon button, linking to `https://discord.gg/VFGTdncfqm`. Keep a usable accessible name/title for assistive technology.
 - There is no About page. Do not add one unless the project owner explicitly changes this requirement.
@@ -26,31 +26,27 @@ The project is deployed to Cloudflare Pages at `https://zvroservices.ink`. The c
 
 ### Palette and surfaces
 
-Primary tokens are currently declared in `public/styles.css`:
+All tokens (color, type, spacing, radii, shadows, motion) are declared in `public/assets/css/tokens.css`. The main ones:
 
-| Token | Current value | Use |
-| --- | --- | --- |
-| `--bg` | `#101014` | Main dark page background |
-| `--surface` | `#19191f` | Panels, status rows, cards on dark pages |
-| `--surface-raised` | `#202027` | Elevated dark surface |
-| `--paper` | `#f4f3f1` | Light catalog/section background and light actions |
-| `--ink` | `#141418` | Text on light surfaces |
-| `--muted` | `#a3a2aa` | Muted copy on dark surfaces |
-| `--line` | `rgba(255,255,255,.13)` | Fine borders/dividers on dark surfaces |
-| `--accent` | `#b337ff` | Violet brand accent |
-| `--accent-soft` | `#c887ff` | Lighter accent, eyebrow labels, highlights |
-| `--font` | `Geist, Arial, sans-serif` | Main interface typography |
+| Token | Use |
+| --- | --- |
+| `--color-bg`, `--color-surface`, `--color-surface-2`, `--color-surface-3` | Backgrounds, stepping up from near-black |
+| `--color-text`, `--color-text-soft`, `--color-text-muted` | Text, all AA contrast on every surface |
+| `--color-accent-soft`, `--color-accent-ink` | Near-white main buttons and the text on them |
+| `--color-fill` | Quiet buttons and icon buttons |
+| `--color-status-*` | Operational (green), updating (yellow), down (red), maintenance (blue), limited (orange) |
+| `--font-sans`, `--font-mono` | Geist and Geist Mono |
 
-The core look uses dark backgrounds, subtle 1px separators, restrained violet glow, uppercase micro-labels with generous letter spacing, and very large tight-tracked headings. Light catalog surfaces create contrast and make category/product cards easy to scan. Do not turn every section into a card: preserve generous whitespace and clear section rhythm.
+`public/assets/css/README.md` explains the stylesheet order, shared classes, and the header and footer.
 
 ### Typography and composition
 
 - Main display headings use responsive `clamp()` sizing, tight line height, and strongly negative letter spacing.
-- Eyebrows and metadata use small uppercase text, a violet dot/rule motif, and tracked lettering.
+- Eyebrows and metadata use small uppercase mono text with light tracking.
 - Body copy is muted and concise with comfortable line height.
 - Technical labels and numeric details may use the bundled mono font.
 - Header is a compact horizontal bar with the logo at left and navigation/actions at right.
-- Buttons are rectangular with small corner radii, crisp text, and clear hover/focus states.
+- Buttons are pills with crisp text and clear hover and focus states.
 - Artwork should be allowed to carry the visual weight of category and product cards; avoid stretching images or covering important parts of an uploaded design.
 
 ### Responsive and accessibility expectations
@@ -67,9 +63,9 @@ The core look uses dark backgrounds, subtle 1px separators, restrained violet gl
 
 File: `public/index.html`
 
-The landing page has a shared brand header, navigation, a large hero area, and a catalog section. Hero copy presents Zvro Services and directs the visitor toward browsing. The visual hero uses the brand mark inside a decorative framed/graphic area. The catalog has category navigation and three category cards for R6, Rust, and HWID. Each category card links to its actual category page. The footer returns to the store and links to status.
+The landing page has a hero with one main action, a live status strip from `/api/status`, three category cards (R6, Rust, HWID) that link to their pages, and the products.
 
-The HTML includes useful static fallback content so the shell remains understandable before data loads. `public/assets/js/storefront.js` hydrates category/product areas from `/api/catalog`, updates sign-in navigation for logged-in users, and starts checkout when a product button is used.
+The HTML includes useful static fallback content so the shell remains understandable before data loads. `public/assets/js/storefront.js` hydrates category/product areas from `/api/catalog`, updates sign-in navigation for logged-in users, and shows an “Add to cart” button for each product.
 
 ### `/categories/r6.html`, `/categories/rust.html`, `/categories/hwid.html` — category landing/listing pages
 
@@ -85,24 +81,37 @@ File: `public/status.html`
 
 This is the public status page, not an admin-only view. It displays an overall status banner, individual service components, recent incident/update history, and a last-updated indication. Data comes from `/api/status`. Its empty/setup and loading states should remain clear and styled; do not show browser-default white controls or unreadable pale text on the dark background.
 
-Status states are `unknown`, `operational`, `degraded`, and `outage`. Incident states are `investigating`, `identified`, `monitoring`, and `resolved`. The seeded components are Storefront, Checkout, and Discord sign-in. Admin can change component names, state, notes, and incident updates.
+Service states are `operational`, `updating`, `down`, `maintenance`, and `limited`, plus `unknown` until one is set. Products use the same five. Incident states are `investigating`, `identified`, `monitoring`, and `resolved`. The seeded components are Storefront, Checkout, and Discord sign-in. Admin can change component names, state, notes, and incident updates.
 
 ### `/account.html` — signed-in customer account
 
 File: `public/account.html`
 
-Shows the current Discord-authenticated user using `/api/auth/me` and offers sign-out. The account page should remain simple and focused; don’t imply that it contains order history unless that feature is actually implemented.
+Shows the current Discord-authenticated user using `/api/auth/me`, their past orders using `/api/orders`, and sign-out. Each order shows its payment state and, for each product, its keys, download link, and any note from an admin. Customers only ever see their own orders.
+
+### `/product.html?slug=<product slug>` — product page
+
+Files: `public/product.html`, `public/assets/js/product-page.js`
+
+Every product card links here. The page shows the artwork, full description (line breaks are kept), price, status and stock, an "Add to cart" button, and up to three more products from the same category. Data comes from `/api/catalog`; the card and the page share `buyArea()` in `storefront.js`. Changing a product's slug on the Dev page changes its link.
+
+### `/cart.html` — cart
+
+Files: `public/cart.html`, `public/assets/js/cart-page.js`, `public/assets/js/cart.js`
+
+The header’s cart button and every `data-cart-add` button open a small panel (`assets/js/cart-panel.js`) with the items, total and checkout. `cart-view.js` holds what the panel and this page share. The cart is kept in the browser as product ids and quantities only. Titles and prices come from `/api/catalog`, and the server prices the order again at checkout. Checking out needs a Discord sign-in, because keys and downloads are delivered to the customer’s account.
 
 ### `/admin/` — private dev/admin workspace
 
 File: `public/admin/index.html`
 
-This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It contains four management areas:
+This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It contains five management areas:
 
 1. **Categories** — create, edit, delete, sort, show/hide; fields include title, slug, description, image, order, visibility.
 2. **Products** — create, edit, delete, assign category, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
 3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts and deletes incident updates.
-4. **Orders** — shows recent recorded orders with product, customer email where present, amount, and state.
+4. **Automatic delivery** — per product: a download link and a stock of keys, one given out per unit sold.
+5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message again.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
 
@@ -110,19 +119,19 @@ The visual pattern is dark panels over the dark page, with rows and form control
 
 File: `public/checkout/success.html`
 
-Stripe returns customers here after checkout. It communicates that payment confirmation is completed by the webhook and gives a Discord support path. This page is a return/confirmation surface; it should not claim payment is final unless backend/webhook data confirms that.
+Stripe returns customers here after checkout. It asks `/api/checkout` whether the webhook has confirmed the payment and delivered the order, and links to the account page. This page is a return/confirmation surface; it should not claim payment is final unless backend/webhook data confirms that.
 
 ## 5. Shared navigation and UI components
 
-The shared header currently appears across pages and contains:
+The header and footer are written once, in `public/partials/`. `vite.config.js` inserts them where a page has a `<!-- header -->` or `<!-- footer -->` comment. The header contains:
 
-- Brand image and “ZVRO / SERVICES” wordmark, linked to home.
-- Home/Store, Products (where relevant), and Status links.
-- Discord icon button to the invite.
-- Sign-in link to `/api/auth/discord/start`, which changes to an account or Dev page link when `/api/auth/me` returns an authenticated user.
-- A primary browse/store action where appropriate.
+- The ZV mark and name, linked to home.
+- Store and Status links. Categories are reached from the home page and the footer.
+- A cart button, which opens a small cart panel.
+- The Discord icon button to the invite.
+- A sign-in link to `/api/auth/discord/start`, which changes to an account or Dev page link when `/api/auth/me` returns a user.
 
-The shared footer repeats the brand identity, copyright or admin context, and a context-specific link (status, products, or back to store). Maintain consistency across routes and ensure relative asset paths work on nested routes. The Discord icon currently uses an absolute path `/assets/img/discord-symbol.svg` so it resolves from nested routes.
+Below 680px the links move into a menu, run by `public/assets/js/shell.js`. The footer links to the categories, status, and Discord.
 
 ## 6. Front-end file map
 
@@ -138,10 +147,13 @@ public/
     hwid.html                   HWID category page
   admin/index.html              Private dev/admin interface
   checkout/success.html         Stripe return page
-  styles.css                    Main brand/site/header/hero/catalog styles
-  catalog.css                   Shared catalog, card, category styles and shared icon helpers
-  pages.css                     Status/account/admin page-specific styles
-  assets/css/app.css            Existing bundled utility/base stylesheet
+  product.html                  Product page
+  cart.html                     Cart page
+  partials/                     Shared header and footer
+  styles.css                    Imports the shared stylesheets
+  catalog.css                   Home, category, and product styles
+  assets/css/tokens.css         Design tokens
+  assets/css/                   Base, components, header/footer, status, cart, account, and Dev page styles
   assets/fonts/fonts.css        Local font faces
   assets/js/storefront.js       Catalog hydration, sign-in navigation, checkout interaction
   assets/js/status.js           Public status rendering
@@ -184,7 +196,17 @@ vite.config.js                  Multi-page Vite build input/output
 - `sessions`: hashed session token, user reference, creation and expiration.
 - `status_components`: name/state/message/order/update time.
 - `status_incidents`: title/message/state/timestamps/resolution time.
-- `orders`: product, Stripe session/payment intent, email, amount/currency/state/timestamps.
+- `orders`: customer, first product, Stripe session/payment intent, email, amount/currency/state/timestamps.
+
+`migrations/0003_order_items_and_delivery.sql` adds:
+
+- `order_items`: each product in an order with the title, price and quantity it was sold at, and its delivery.
+- `product_delivery`: whether a product gives out keys, and its download link.
+- `product_keys`: key stock. A key with an `order_item_id` belongs to that customer and is never given out again.
+
+`migrations/0004_home_hero.sql` adds `home_hero`, one optional row with the home page's top section as edited on the Dev page. With no row, the text and artwork in `public/index.html` are shown. `functions/index.js` puts the saved version into the page on the server, and `functions/api/admin/home.js` (GET, POST, DELETE, admins only) reads, saves and resets it. The editor is `public/assets/js/admin-home.js`; it repeats the original text, so change it together with `index.html`.
+
+Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
 The migration seeds R6/Rust/HWID and three `unknown` status components. Existing production data is in Cloudflare D1, not in static HTML. The HTML fallback is not the source of truth once the APIs are connected.
 
@@ -198,7 +220,11 @@ OAuth begins at `/api/auth/discord/start` and returns to `/api/auth/discord/call
 
 ### Checkout and webhook
 
-A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` creates a Stripe Checkout Session and records a pending order. Stripe webhook events update order state to paid or failed. The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
+A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
+
+When an order is paid, `functions/_delivery.js` gives each product its keys and download link in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with neither keys nor a link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message; if that fails, the Dev page shows it and the profile still has everything.
+
+The success page is not itself payment verification. Never place Stripe keys or Discord client secrets in public JavaScript or commit them to Git.
 
 ## 8. API route reference
 
@@ -217,9 +243,14 @@ A product can be checked out only if it is active, its category is active, its p
 | `/api/admin/status` | POST | Save status components or create incident |
 | `/api/admin/status` | DELETE | Delete incident |
 | `/api/admin/orders` | GET | Recent orders for admin |
+| `/api/admin/orders` | POST | Deliver by hand, deliver from stock, or resend the Discord message |
+| `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
+| `/api/orders` | GET | The signed-in customer’s own orders |
+| `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |
 | `/api/media/:key` | GET | Serve public preview image |
-| `/api/checkout` | POST | Create Stripe Checkout Session for an active product |
+| `/api/checkout` | POST | Create an order and Stripe Checkout Session from the cart |
+| `/api/checkout` | GET | Payment and delivery state of the customer’s own checkout |
 | `/api/stripe/webhook` | POST | Verify Stripe signature and update order state |
 
 ## 9. Cloudflare configuration
@@ -240,6 +271,7 @@ Required private Cloudflare Pages secrets include:
 - `DISCORD_CLIENT_SECRET`
 - `STRIPE_SECRET_KEY` (if live/test checkout is being used)
 - `STRIPE_WEBHOOK_SECRET` (if Stripe webhook verification is being used)
+- `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages)
 
 `DISCORD_CLIENT_ID` is currently declared as a non-secret `[vars]` value in `wrangler.toml`; keep the deployed value aligned if it changes. Some dashboard configurations may manage variables through Wrangler instead; check the actual project settings before trying to add a duplicate dashboard variable. Never put secret values into this README, GitHub, client JS, or screenshots.
 
@@ -293,7 +325,7 @@ Cloudflare Pages can also build on pushes to the connected GitHub branch. Keep s
 When asked to modify this project:
 
 1. Read this document and inspect the relevant existing page, stylesheet, and script before editing.
-2. Keep the current Zvro brand, dark charcoal/violet/off-white palette, editorial layout, and shared navigation unless the owner asks for a redesign.
+2. Keep the current Zvro brand, black, grey, and white palette, editorial layout, and shared navigation unless the owner asks for a redesign.
 3. Keep R6, Rust, and HWID as real, navigable categories. New categories should be data-driven through the admin page/API, not hard-coded as decorative labels.
 4. Preserve responsive layout and keyboard/accessibility behavior. Every icon-only button needs a label; forms need readable contrast and focus styles.
 5. Keep admin functions protected in the Pages Function layer. Never rely only on hiding admin controls in the browser.
@@ -308,15 +340,16 @@ When asked to modify this project:
 - Product/category content must be created or edited through the Dev page after Discord admin sign-in; seeded database values are the initial categories and empty status services.
 - Checkout requires Stripe secrets and a configured webhook. A visible checkout action alone does not mean payment processing has been fully configured.
 - The PSD flow generates a flattened preview and stores the source; it is not a browser-based PSD layer editor.
-- Customer login currently establishes Discord identity/session. Do not imply account purchase history or automated product delivery unless such behavior is added and verified.
+- Refunds made in Stripe do not update an order yet, and stopping a refunded customer’s key is up to the service that issued it.
+- Discord only lets the bot message customers who share a server with it and accept direct messages.
 - Cloudflare bindings/secrets are environment configuration, not all stored in Git. Local and production environments may have different D1 databases and secrets.
 
 ## 13. Quick orientation
 
-- Change the overall site design: `public/styles.css`.
+- Change colors, type, or spacing across the site: `public/assets/css/tokens.css`.
 - Change shared catalog/category presentation: `public/catalog.css`.
-- Change status/admin/account page styling: `public/pages.css`.
-- Change page content or shared navigation: the relevant HTML under `public/`.
+- Change status and account styling: `public/assets/css/service-pages.css`. Dev page styling: `public/assets/css/admin.css`.
+- Change page content: the relevant HTML under `public/`. Header and footer: `public/partials/`.
 - Change public catalog hydration or checkout button behavior: `public/assets/js/storefront.js`.
 - Change admin interactions: `public/assets/js/admin.js`.
 - Change status rendering: `public/assets/js/status.js`.
