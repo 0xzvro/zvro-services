@@ -1,0 +1,19 @@
+{
+  "name": "zvro-services",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8081",
+    "build": "vite build",
+    "pages:dev": "npm run build && wrangler pages dev dist --port 8788",
+    "pages:deploy": "npm run build && wrangler pages deploy dist"
+  },
+  "dependencies": {
+    "ag-psd": "^34.2.9"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1",
+    "wrangler": "^4.51.0"
+  }
+}

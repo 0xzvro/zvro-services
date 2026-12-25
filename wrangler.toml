@@ -1,0 +1,21 @@
+name = "zvro-services"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-03-01"
+
+[vars]
+SITE_URL = "https://zvroservices.ink"
+DISCORD_INVITE_URL = "https://discord.gg/VFGTdncfqm"
+DISCORD_GUILD_ID = ""
+ADMIN_ROLE_ID = ""
+ADMIN_DISCORD_IDS = ""
+ADMIN_SESSION_TTL_SECONDS = "3600"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zvro-store"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "zvro-media"

@@ -1,0 +1,116 @@
+import { bool, categoryView, error, json, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, text } from "../../_shared.js";
+
+export async function onRequestGet({ request, env }) {
+  const auth = await requireAdmin(request, env);
+  if (auth.response) return auth.response;
+  const [categories, products] = await Promise.all([
+    env.DB.prepare("SELECT * FROM categories ORDER BY sort_order, title").all(),
+    env.DB.prepare(
+      `SELECT products.*, categories.default_image
+         FROM products JOIN categories ON categories.id = products.category_id
+        ORDER BY products.sort_order, products.title`
+    ).all(),
+  ]);
+  return json({
+    categories: categories.results.map((row) => ({ ...categoryView(row), imageKey: row.image_key || "" })),
+    products: products.results.map((row) => ({ ...productView(row), imageKey: row.image_key || "", sourceKey: row.source_key || "" })),
+    admin: { id: auth.user.id, username: auth.user.username, avatar: auth.user.avatar },
+  });
+}
+
+export async function onRequestPost({ request, env }) {
+  const auth = await requireAdmin(request, env);
+  if (auth.response) return auth.response;
+  if (!(await sameOrigin(request))) return error("Request origin was rejected.", 403);
+  let body;
+  try { body = await request.json(); } catch { return error("Send valid JSON."); }
+  const kind = body.kind;
+  const timestamp = nowIso();
+
+  try {
+    if (kind === "category") {
+      const title = text(body.title, 100);
+      const slug = slugify(body.slug || title);
+      if (!title || !slug) return error("Category title and a usable slug are required.");
+      const id = text(body.id, 80) || crypto.randomUUID();
+      const record = {
+        id,
+        slug,
+        title,
+        description: text(body.description, 500),
+        imageKey: text(body.imageKey, 180) || null,
+        defaultImage: text(body.defaultImage, 300),
+        active: bool(body.active) ? 1 : 0,
+        sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.max(0, Math.min(9999, Number(body.sortOrder))) : 0,
+      };
+      await env.DB.prepare(
+        `INSERT INTO categories (id, slug, title, description, image_key, default_image, is_active, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, title = excluded.title, description = excluded.description,
+           image_key = excluded.image_key, default_image = excluded.default_image, is_active = excluded.is_active,
+           sort_order = excluded.sort_order, updated_at = excluded.updated_at`
+      ).bind(record.id, record.slug, record.title, record.description, record.imageKey, record.defaultImage, record.active,
+        record.sortOrder, timestamp, timestamp).run();
+      return json({ ok: true, id, imageUrl: record.imageKey ? mediaUrl(record.imageKey) : record.defaultImage });
+    }
+
+    if (kind === "product") {
+      const title = text(body.title, 120);
+      const slug = slugify(body.slug || title);
+      const categoryId = text(body.categoryId, 80);
+      const priceCents = Number(body.priceCents);
+      const currency = text(body.currency || "usd", 3).toLowerCase();
+      if (!title || !slug || !categoryId) return error("Product title, slug, and category are required.");
+      if (!Number.isInteger(priceCents) || priceCents < 0 || priceCents > 99999999) return error("Enter a valid price in cents.");
+      if (!/^[a-z]{3}$/.test(currency)) return error("Currency must be a three-letter code.");
+      const category = await env.DB.prepare("SELECT id FROM categories WHERE id = ?").bind(categoryId).first();
+      if (!category) return error("Choose an existing category.");
+      const id = text(body.id, 80) || crypto.randomUUID();
+      const record = {
+        id, categoryId, slug, title,
+        description: text(body.description, 2000),
+        priceCents,
+        currency,
+        imageKey: text(body.imageKey, 180) || null,
+        sourceKey: text(body.sourceKey, 180) || null,
+        active: bool(body.active) ? 1 : 0,
+        sortOrder: Number.isFinite(Number(body.sortOrder)) ? Math.max(0, Math.min(9999, Number(body.sortOrder))) : 0,
+      };
+      await env.DB.prepare(
+        `INSERT INTO products (id, category_id, slug, title, description, price_cents, currency, image_key, source_key, is_active, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, slug = excluded.slug, title = excluded.title,
+           description = excluded.description, price_cents = excluded.price_cents, currency = excluded.currency,
+           image_key = excluded.image_key, source_key = excluded.source_key, is_active = excluded.is_active,
+           sort_order = excluded.sort_order, updated_at = excluded.updated_at`
+      ).bind(record.id, record.categoryId, record.slug, record.title, record.description, record.priceCents, record.currency,
+        record.imageKey, record.sourceKey, record.active, record.sortOrder, timestamp, timestamp).run();
+      return json({ ok: true, id, imageUrl: record.imageKey ? mediaUrl(record.imageKey) : "" });
+    }
+  } catch (cause) {
+    if (String(cause?.message || cause).includes("UNIQUE constraint failed")) return error("That slug is already in use. Choose a different one.", 409);
+    return error("The catalog change could not be saved.", 500);
+  }
+  return error("Choose a category or product record type.");
+}
+
+export async function onRequestDelete({ request, env }) {
+  const auth = await requireAdmin(request, env);
+  if (auth.response) return auth.response;
+  if (!(await sameOrigin(request))) return error("Request origin was rejected.", 403);
+  let body;
+  try { body = await request.json(); } catch { return error("Send valid JSON."); }
+  const id = text(body.id, 80);
+  if (!id) return error("Choose a record to remove.");
+  if (body.kind === "category") {
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM products WHERE category_id = ?").bind(id).first();
+    if (Number(count?.count || 0) > 0) return error("Move or remove the products in this category first.", 409);
+    await env.DB.prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
+    return json({ ok: true });
+  }
+  if (body.kind === "product") {
+    await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(id).run();
+    return json({ ok: true });
+  }
+  return error("Choose a category or product record type.");
+}

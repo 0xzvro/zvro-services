@@ -1,0 +1,114 @@
+export function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+  });
+}
+
+export function error(message, status = 400, headers = {}) {
+  return json({ error: message }, status, headers);
+}
+
+export function nowIso() {
+  return new Date().toISOString();
+}
+
+export function siteUrl(env, request) {
+  return String(env.SITE_URL || new URL(request.url).origin).replace(/\/$/, "");
+}
+
+export function slugify(value) {
+  return String(value || "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+export function text(value, max = 300) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+export function bool(value) {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+export function cookieValue(request, name) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const prefix = `${name}=`;
+  const entry = cookieHeader.split(";").map((item) => item.trim()).find((item) => item.startsWith(prefix));
+  return entry ? decodeURIComponent(entry.slice(prefix.length)) : "";
+}
+
+export function cookie(name, value, maxAge, { httpOnly = true } = {}) {
+  return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; Secure; SameSite=Lax${httpOnly ? "; HttpOnly" : ""}`;
+}
+
+export async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((part) => part.toString(16).padStart(2, "0")).join("");
+}
+
+export function randomToken(size = 32) {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+export async function sameOrigin(request) {
+  const origin = request.headers.get("Origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+
+export async function getUser(request, env) {
+  if (!env.DB) return null;
+  const token = cookieValue(request, "__Host-zvro_session");
+  if (!token) return null;
+  const tokenHash = await sha256(token);
+  return await env.DB.prepare(
+    `SELECT users.discord_id AS id, users.username, users.avatar, users.is_admin
+       FROM sessions JOIN users ON users.discord_id = sessions.discord_id
+      WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`
+  ).bind(tokenHash, nowIso()).first();
+}
+
+export async function requireAdmin(request, env) {
+  if (!env.DB) return { response: error("Store database is not connected yet.", 503) };
+  const user = await getUser(request, env);
+  if (!user) return { response: error("Sign in with Discord to continue.", 401) };
+  if (!bool(user.is_admin)) return { response: error("This Discord account is not on the store admin list.", 403) };
+  return { user };
+}
+
+export function mediaUrl(key) {
+  return key ? `/api/media/${encodeURIComponent(key)}` : "";
+}
+
+export function productView(row) {
+  return {
+    id: row.id,
+    categoryId: row.category_id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    priceCents: Number(row.price_cents || 0),
+    currency: row.currency || "usd",
+    imageUrl: row.image_key ? mediaUrl(row.image_key) : row.default_image || "",
+    active: bool(row.is_active),
+    sortOrder: Number(row.sort_order || 0),
+    updatedAt: row.updated_at,
+  };
+}
+
+export function categoryView(row) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    imageUrl: row.image_key ? mediaUrl(row.image_key) : row.default_image || "",
+    active: bool(row.is_active),
+    sortOrder: Number(row.sort_order || 0),
+    updatedAt: row.updated_at,
+  };
+}
