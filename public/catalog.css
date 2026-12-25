@@ -126,8 +126,10 @@
 .other-category strong { font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); }
 .other-category small { color: var(--color-text-soft); }
 @media (min-width: 720px) {
-  .category-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); min-height: 24rem; }
-  .category-hero-copy { padding: var(--space-6); }
+  /* The text panel is only as wide as the title needs. The picture takes the rest. */
+  .category-hero { grid-template-columns: fit-content(50%) minmax(0, 1fr); min-height: 26rem; }
+  .category-hero-copy { min-width: 15rem; padding: var(--space-6); }
+  .category-hero .breadcrumb, .category-subtitle { contain: inline-size; }
   .category-page h1 { margin-top: auto; padding-top: var(--space-6); }
   .category-cover { aspect-ratio: auto; position: relative; }
   .category-cover img { position: absolute; inset: 0; }
