@@ -1,3 +1,4 @@
+import { LICENSES } from "../public/assets/js/licenses.js";
 import { adminSeconds, botConfirmsAdmin } from "./_roles.js";
 
 export function json(data, status = 200, headers = {}) {
@@ -173,6 +174,17 @@ export function productView(row) {
     sortOrder: Number(row.sort_order || 0),
     updatedAt: row.updated_at,
   };
+}
+
+/** Every license length on sale as { productId: [{ license, priceCents }] }, shortest first. */
+export async function licensePrices(env) {
+  const order = Object.keys(LICENSES);
+  const rows = await env.DB.prepare("SELECT product_id, license, price_cents FROM product_licenses").all();
+  const prices = {};
+  for (const row of rows.results.filter((item) => order.includes(item.license)).sort((a, b) => order.indexOf(a.license) - order.indexOf(b.license))) {
+    (prices[row.product_id] ||= []).push({ license: row.license, priceCents: Number(row.price_cents) });
+  }
+  return prices;
 }
 
 export function categoryView(row) {

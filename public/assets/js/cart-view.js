@@ -2,6 +2,7 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout } from "./cart.js";
 import { COIN_NAMES } from "./coins.js";
+import { withLicense } from "./licenses.js";
 
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 
@@ -36,22 +37,26 @@ export async function loadStore() {
   return { products: new Map(products.map((product) => [product.id, product])), user, emailSignIn, payments };
 }
 
-/** Each cart line with its product, and the reason it can't be bought, if there is one. */
+/** Each cart line with its product, the price of the chosen license length, and the reason it can't be bought, if there is one. */
 export function cartLines(store) {
   return cartItems().map((item) => {
     const product = store.products.get(item.id);
+    const { licenses = [] } = product || {};
+    const chosen = item.license ? licenses.find((entry) => entry.license === item.license) : product;
     let problem = "";
     if (!product) problem = "No longer available";
     else if (product.status === "down") problem = "Unavailable right now";
-    else if (product.soldOut) problem = "Out of stock";
-    else if (!(product.priceCents > 0)) problem = "No price yet";
-    return { ...item, product, problem, title: product?.title || "Removed product" };
+    else if (!item.license && licenses.length) problem = "Choose a license length on its page";
+    else if (!chosen) problem = "This length is no longer sold";
+    else if (chosen.soldOut) problem = "Out of stock";
+    else if (!(chosen.priceCents > 0)) problem = "No price yet";
+    return { ...item, product, problem, priceCents: chosen?.priceCents || 0, title: withLicense(product?.title || "Removed product", item.license) };
   });
 }
 
 export function cartTotal(lines) {
   const priced = lines.filter((line) => !line.problem);
-  return money(priced.reduce((sum, { product, quantity }) => sum + product.priceCents * quantity, 0), priced[0]?.product.currency || "usd");
+  return money(priced.reduce((sum, { priceCents, quantity }) => sum + priceCents * quantity, 0), priced[0]?.product.currency || "usd");
 }
 
 export function lineArt({ product }) {
@@ -92,7 +97,7 @@ export function checkoutControls(store, lines, onSignedOut) {
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ items: cartItems().map(({ id, quantity }) => ({ productId: id, quantity })), ...(coin && { coin }) }),
+        body: JSON.stringify({ items: cartItems().map(({ id, license, quantity }) => ({ productId: id, license, quantity })), ...(coin && { coin }) }),
       });
       const result = await response.json().catch(() => ({}));
       if (response.status === 401) { store.user = null; onSignedOut("Your sign-in ended. Sign in again to check out."); return; }

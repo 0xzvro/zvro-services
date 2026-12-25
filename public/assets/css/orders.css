@@ -80,6 +80,9 @@
 }
 .delivery-file .input:disabled { opacity: .5; }
 #delivery-file-current { color: var(--color-text); overflow-wrap: anywhere; }
+.delivery-keys { display: grid; gap: var(--space-5); }
+.delivery-keys textarea.input { min-height: 5rem; font-family: var(--font-mono); font-size: var(--text-sm); }
+.delivery-stock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
 .delivery-link { display: grid; gap: var(--space-2); }
 .delivery-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); width: 100%; font-variant-numeric: tabular-nums; }
 .delivery-progress progress { flex: 1 1 12rem; height: .5rem; border: 0; border-radius: var(--radius-full); overflow: hidden; background: var(--color-surface-3); accent-color: var(--color-accent-soft); appearance: none; }

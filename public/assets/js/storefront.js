@@ -1,12 +1,13 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { paymentNames } from "./coins.js";
+import { withLicense } from "./licenses.js";
 import { statusBadge, statusIcon, statusInfo } from "./statuses.js";
 
 const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
 const BUILT_IN = ["r6", "rust", "hwid"];
 const HOME_LIMIT = 6;
 
-const formatMoney = (cents, currency = "usd") => {
+export const formatMoney = (cents, currency = "usd") => {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(Number(cents || 0) / 100);
   } catch {
@@ -61,41 +62,51 @@ function createCategoryCard(category) {
   return link;
 }
 
-function addButton(product) {
+// assets/js/cart-panel.js handles data-cart-add on every page.
+function addButton(product, license = "") {
   const button = el("button", "button", "Add to cart");
   button.type = "button";
   button.dataset.cartAdd = product.id;
-  button.setAttribute("aria-label", `Add to cart: ${product.title}`);
+  button.dataset.license = license;
+  button.setAttribute("aria-label", `Add to cart: ${withLicense(product.title, license)}`);
   return button;
 }
 
-// Price and buttons, for a card or the product page.
-export function buyArea(product) {
-  const priced = Number(product.priceCents) > 0;
-  const down = product.status === "down";
-  const forSale = priced && !down;
+function unavailable(label, title) {
+  // No checkout hook here, so it can't be bought.
+  const button = el("button", "button", label);
+  button.type = "button";
+  button.disabled = true;
+  button.setAttribute("aria-label", `${label}: ${title}`);
+  return button;
+}
+
+/**
+ * Price and buttons, for a card or the product page. chosen is one of product.licenses. Without it,
+ * a product that has license lengths shows its lowest price and leads to its page.
+ */
+export function buyArea(product, chosen = null) {
   const buy = el("div", "listing-buy");
-  if (priced && down) {
-    // No checkout hook here: a product that is down can't be bought.
-    const button = el("button", "button", "Unavailable");
-    button.type = "button";
-    button.disabled = true;
-    button.setAttribute("aria-label", `Unavailable: ${product.title}`);
-    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), button);
-  } else if (forSale && product.soldOut) {
-    const button = el("button", "button", "Out of stock");
-    button.type = "button";
-    button.disabled = true;
-    button.setAttribute("aria-label", `Out of stock: ${product.title}`);
-    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), button);
-  } else if (forSale) {
-    // assets/js/cart-panel.js handles data-cart-add on every page.
-    buy.append(el("strong", "listing-price", formatMoney(product.priceCents, product.currency)), addButton(product));
-  } else {
+  if (!(Number(product.priceCents) > 0)) {
     const ask = discordLink("Ask on Discord", "button secondary");
     ask.setAttribute("aria-label", `Ask about ${product.title} on Discord`);
     buy.append(el("span", "listing-price is-pending", "No price yet"), ask);
+    return buy;
   }
+  const { priceCents, soldOut } = chosen || product;
+  const title = withLicense(product.title, chosen?.license);
+  const price = el("strong", "listing-price", formatMoney(priceCents, product.currency));
+  const open = !chosen && product.licenses?.length;
+  if (open) price.prepend(el("span", "listing-from", "From "));
+  buy.append(price);
+  if (product.status === "down") buy.append(unavailable("Unavailable", title));
+  else if (soldOut) buy.append(unavailable("Out of stock", title));
+  else if (open) {
+    const choose = el("a", "button", "Choose length");
+    choose.href = productHref(product);
+    choose.setAttribute("aria-label", `Choose a license length: ${product.title}`);
+    buy.append(choose);
+  } else buy.append(addButton(product, chosen?.license));
   return buy;
 }
 

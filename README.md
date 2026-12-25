@@ -97,13 +97,13 @@ Shows the signed-in customer using `/api/auth/me`, their past orders using `/api
 
 Files: `public/product.html`, `public/assets/js/product-page.js`
 
-Every product card links here. The page shows the artwork, full description (line breaks are kept), price, status and stock, an "Add to cart" button, and up to three more products from the same category. Data comes from `/api/catalog`; the card and the page share `buyArea()` in `storefront.js`. Changing a product's slug on the Dev page changes its link.
+Every product card links here. The page shows the artwork, full description (line breaks are kept), price, status and stock, an "Add to cart" button, and up to three more products from the same category. A product with license lengths also has a choice of lengths, which sets the price and stock shown; its card says "From" and links here instead of adding to the cart. Data comes from `/api/catalog`; the card and the page share `buyArea()` in `storefront.js`. Changing a product's slug on the Dev page changes its link.
 
 ### `/cart` — cart
 
 Files: `public/cart.html`, `public/assets/js/cart-page.js`, `public/assets/js/cart.js`
 
-The header’s cart button and every `data-cart-add` button open a small panel (`assets/js/cart-panel.js`) with the items, total and checkout. `cart-view.js` holds what the panel and this page share. The cart is kept in the browser as product ids and quantities only. Titles and prices come from `/api/catalog`, and the server prices the order again at checkout. Checking out needs a sign-in, because keys and downloads are delivered to the customer’s account.
+The header’s cart button and every `data-cart-add` button open a small panel (`assets/js/cart-panel.js`) with the items, total and checkout. `cart-view.js` holds what the panel and this page share. The cart is kept in the browser as product ids, license lengths and quantities only. Titles and prices come from `/api/catalog`, and the server prices the order again at checkout. Checking out needs a sign-in, because keys and downloads are delivered to the customer’s account.
 
 ### `/admin/` — private dev/admin workspace
 
@@ -112,9 +112,9 @@ File: `public/admin/index.html`
 This page is referred to in the product as the **Dev page**. It is protected by Discord role-based admin authorization in Pages Functions. It opens with an overview: what stops the store from selling or delivering, and the last 30 days of sales. Below it are five management areas:
 
 1. **Categories** — create, edit, delete, sort, show/hide; fields include title, slug, description, image, order, visibility.
-2. **Products** — create, edit, delete, assign category, change the price and status in the list, set title/slug/description/USD price/order/visibility, upload artwork, and show/hide.
+2. **Products** — create, edit, delete, assign category, change the price and status in the list, set title/slug/description/USD price/order/visibility, upload artwork, show/hide, and give a price to each license length.
 3. **Service status** — add/remove status components, edit service name and message, choose status, then save. It also posts, updates and deletes incidents.
-4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys, one given out per unit sold.
+4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys for each license length, one given out per unit sold.
 5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again, search every order, and mark one as refunded, which takes its key and download off the customer’s account. It moves no money.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
@@ -253,6 +253,16 @@ Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/
 - Limits: one code each 30 seconds, 5 an hour and 10 a day per address; 8 an hour and 20 a day per network; `EMAIL_DAILY_CODES` (80) a day in total, so that some of Resend's free 100 a day are left for orders. Raise it in `wrangler.toml` after upgrading Resend. `email_codes` holds addresses and network addresses for these limits, and rows older than a day are deleted when the next code is sent.
 - Email sessions last 7 days. Discord sessions keep `ADMIN_SESSION_TTL_SECONDS`.
 - Delivered orders are also emailed to the account's address, never to one typed at checkout. `order_items.discord_state` records that email too.
+
+### License lengths
+
+A product can be sold for 1 day, 3 days, 1 week, 1 month or lifetime, each with its own price and its own keys. The list is in `public/assets/js/licenses.js`, which the functions import too. Add a length there and nothing else has to change, but never change an id, because keys and orders are stored with it.
+
+- `product_licenses` (migration 0009) holds the prices. A product with no rows has one price, `products.price_cents`. With rows, saving the product sets `price_cents` to the lowest one, for everything that says "From".
+- `product_keys.license` and `order_items.license` say which length a key is for and which one was bought. A customer only gets a key for the length they paid for. An empty value means a product without lengths.
+- The order line's title includes the length, such as "Rust Pro (1 week)", so the account page, emails, Discord messages and the Dev page all show it.
+- If a length is taken off sale, its unused keys and waiting orders stay on the Dev page. The download is the same for every length.
+- The store does not time licenses or show when they end. That is up to the system that made the key.
 
 ### Checkout and webhook
 

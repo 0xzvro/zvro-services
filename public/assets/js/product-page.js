@@ -1,6 +1,7 @@
 // /product?slug=... shows one product from the store catalog.
+import { LICENSES } from "./licenses.js";
 import { statusBadge } from "./statuses.js";
-import { artwork, buyArea, categoryHref, createProductCard, el, emptyListing, listingGrid, loadCatalog, loadFailed } from "./storefront.js";
+import { artwork, buyArea, categoryHref, createProductCard, el, emptyListing, formatMoney, listingGrid, loadCatalog, loadFailed } from "./storefront.js";
 
 const RELATED_LIMIT = 3;
 const area = document.querySelector("#product");
@@ -40,17 +41,38 @@ function facts({ delivery = {} }, payments) {
   return el("dl", "product-facts", ...rows.map(([term, value]) => el("div", "", el("dt", "", term), el("dd", "", value))));
 }
 
+function stockLine({ soldOut }) {
+  const stock = el("p", "product-stock", soldOut ? "Out of stock" : "In stock");
+  stock.dataset.stock = soldOut ? "out" : "in";
+  return stock;
+}
+
+/** The license lengths to choose from. Choosing one shows its price, stock and button below. */
+function licensePicker(product) {
+  const result = el("div", "license-result");
+  const show = (item) => result.replaceChildren(stockLine(item), buyArea(product, item));
+  const first = product.licenses.find((item) => !item.soldOut) || product.licenses[0];
+  const options = product.licenses.map((item) => {
+    const input = el("input");
+    Object.assign(input, { type: "radio", name: "license", value: item.license, checked: item === first });
+    // Going back to this page can restore an earlier choice without a change event.
+    input.autocomplete = "off";
+    input.addEventListener("change", () => show(item));
+    const name = el("span", "license-name", LICENSES[item.license]);
+    if (item.soldOut) name.append(el("small", "", "Out of stock"));
+    return el("label", "license-option", input, name, el("span", "license-price", formatMoney(item.priceCents, product.currency)));
+  });
+  show(first);
+  return [el("fieldset", "license-picker", el("legend", "", "License length"), ...options), result];
+}
+
 function showProduct(product, category, payments) {
   document.title = `${product.title} — Zvro Services`;
   if (product.description) document.querySelector('meta[name="description"]').content = product.description.slice(0, 160);
 
   const panel = el("div", "product-buy listing-content", el("h1", "", product.title), statusBadge(product.status));
-  if (Number(product.priceCents) > 0) {
-    const stock = el("p", "product-stock", product.soldOut ? "Out of stock" : "In stock");
-    stock.dataset.stock = product.soldOut ? "out" : "in";
-    panel.append(stock);
-  }
-  panel.append(buyArea(product));
+  if (product.licenses?.length) panel.append(...licensePicker(product));
+  else panel.append(...(Number(product.priceCents) > 0 ? [stockLine(product)] : []), buyArea(product));
   if (Number(product.priceCents) > 0) panel.append(facts(product, payments));
 
   const about = el("section", "product-about", el("h2", "", "About this product"),

@@ -25,7 +25,7 @@ function build() {
 
 function lineFor(line) {
   const remove = button("cart-remove", "Remove", () => {
-    setQuantity(line.id, 0);
+    setQuantity(line, 0);
     message.textContent = `${line.title} removed.`;
     render();
     panel.querySelector(".cart-panel-close").focus();
@@ -33,9 +33,9 @@ function lineFor(line) {
   remove.setAttribute("aria-label", `Remove ${line.title}`);
   const detail = line.problem
     ? el("p", "cart-line-problem", line.problem)
-    : el("p", "", `${line.quantity} × ${money(line.product.priceCents, line.product.currency)}`);
+    : el("p", "", `${line.quantity} × ${money(line.priceCents, line.product.currency)}`);
   const item = el("li", "cart-panel-line", lineArt(line), el("div", "", el("h3", "", lineTitle(line)), detail, remove));
-  if (!line.problem) item.append(el("strong", "", money(line.product.priceCents * line.quantity, line.product.currency)));
+  if (!line.problem) item.append(el("strong", "", money(line.priceCents * line.quantity, line.product.currency)));
   return item;
 }
 
@@ -91,7 +91,7 @@ function open(text = "") {
 document.addEventListener("click", (event) => {
   const add = event.target.closest("[data-cart-add]");
   if (add) {
-    open(addToCart(add.dataset.cartAdd) || "Added to your cart.");
+    open(addToCart(add.dataset.cartAdd, add.dataset.license) || "Added to your cart.");
     return;
   }
   // Without this script, or with Ctrl or Cmd held, the header button is a normal link to the cart page.

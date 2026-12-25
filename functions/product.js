@@ -12,12 +12,14 @@ export async function onRequestGet(context) {
   let product;
   try {
     product = await env.DB.prepare(
-      `SELECT products.*, categories.title AS category FROM products JOIN categories ON categories.id = products.category_id
+      `SELECT products.*, categories.title AS category,
+              EXISTS (SELECT 1 FROM product_licenses WHERE product_id = products.id) AS has_licenses
+         FROM products JOIN categories ON categories.id = products.category_id
         WHERE products.slug = ? AND products.is_active = 1 AND categories.is_active = 1`
     ).bind(slug).first();
   } catch { return page; } // Without the database, the page's script says what is wrong.
   if (!product) return missingPage(page);
-  const cost = Number(product.price_cents) > 0 ? price(Number(product.price_cents), product.currency) : "";
+  const cost = Number(product.price_cents) > 0 ? `${product.has_licenses ? "From " : ""}${price(Number(product.price_cents), product.currency)}` : "";
   const about = product.description.replace(/\s+/g, " ").trim() || `${product.category} product from Zvro Services.`;
   return freshPage(describePage(context, page, {
     title: product.title,

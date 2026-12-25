@@ -1,5 +1,6 @@
 import { uploadFile } from "./admin-files.js";
 import { fileSize } from "./file-size.js";
+import { LICENSES } from "./licenses.js";
 
 // The Automatic delivery and Orders panels on the Dev page. admin.js passes in its shared helpers.
 const byId = (id) => document.getElementById(id);
@@ -17,17 +18,23 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   /* Automatic delivery */
 
+  const hasLengths = (setup) => setup.stock.some((entry) => entry.license);
+
   function describe(setup) {
     const parts = [];
-    if (setup.usesKeys) parts.push(`${plural(setup.freeKeys, "key")} left, ${setup.usedKeys} given out`);
+    if (setup.usesKeys) {
+      const left = setup.stock.filter((entry) => entry.onSale).map((entry) => (entry.license ? `${LICENSES[entry.license]}: ${entry.freeKeys}` : plural(entry.freeKeys, "key")));
+      parts.push(`${left.join(", ")} left`, `${setup.usedKeys} given out`);
+    }
     if (setup.fileName) parts.push(`${setup.fileName}, ${fileSize(setup.fileSize)}`);
     else if (setup.downloadUrl) parts.push("Download link");
     if (setup.waiting) parts.push(`${plural(setup.waiting, "paid order")} waiting for keys`);
     return parts.join(" · ") || "Delivered by hand";
   }
   function setupPill(setup) {
-    if (setup.usesKeys && !setup.freeKeys) return pill("Out of keys", "error");
-    if (setup.usesKeys && setup.freeKeys < 5) return pill("Low stock", "warn");
+    const lowest = Math.min(...setup.stock.filter((entry) => entry.onSale).map((entry) => entry.freeKeys));
+    if (setup.usesKeys && !lowest) return pill("Out of keys", "error");
+    if (setup.usesKeys && lowest < 5) return pill("Low stock", "warn");
     return setup.usesKeys || setup.downloadUrl || setup.fileName ? pill("Automatic", "on") : pill("By hand", "off");
   }
   function renderSetups() {
@@ -52,6 +59,27 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     // The file is used instead of a link, so only one of them is on screen.
     byId("delivery-link").hidden = Boolean(setup.fileName);
   }
+  /** A box for new keys for each license length, with its stock. */
+  function showKeys(setup) {
+    byId("delivery-keys").replaceChildren(...[...setup.stock].sort((a, b) => b.onSale - a.onSale).map((entry) => {
+      const title = entry.license ? `keys for ${LICENSES[entry.license]}` : hasLengths(setup) ? "keys without a length" : "keys";
+      const field = el("label", "field", `Add ${title}, one on each line`);
+      const keys = el("textarea", "input");
+      Object.assign(keys, { autocapitalize: "none", autocomplete: "off", spellcheck: false });
+      keys.dataset.license = entry.license;
+      // Pasting keys nearly always means the product should use them.
+      keys.addEventListener("input", () => { if (keys.value.trim()) form.elements.usesKeys.checked = true; });
+      field.append(keys);
+      const stock = el("p", "admin-hint", [`${plural(entry.freeKeys, "unused key")} in stock.`,
+        entry.waiting ? `${plural(entry.waiting, "paid order")} waiting.` : "", entry.onSale ? "" : "No longer sold."].filter(Boolean).join(" "));
+      const foot = el("div", "delivery-stock");
+      foot.append(stock);
+      if (entry.freeKeys) foot.append(button("Remove unused", "danger", () => clearKeys(setup, entry, title), `Remove unused ${title}`));
+      const box = el("div", "delivery-length");
+      box.append(field, foot);
+      return box;
+    }));
+  }
   function closeSetup() { form.reset(); form.hidden = true; show(byId("delivery-message"), ""); }
   function openSetup(setup) {
     form.reset(); form.hidden = false; notice("delivery", ""); show(byId("delivery-message"), "");
@@ -60,8 +88,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     form.elements.downloadUrl.value = setup.downloadUrl;
     showFile(setup); show(byId("delivery-file-message"), "");
     byId("delivery-form-title").textContent = `Delivery for ${setup.title}`;
-    byId("delivery-stock").textContent = `${plural(setup.freeKeys, "unused key")} in stock. A key that was added before is skipped.`;
-    byId("delivery-clear").hidden = !setup.freeKeys;
+    showKeys(setup);
     form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     byId("delivery-file").focus({ preventScroll: true });
   }
@@ -121,17 +148,13 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     await fileChanged(productId, "File removed.");
   });
 
-  // Pasting keys nearly always means the product should use them.
-  form.elements.keys.addEventListener("input", () => { if (form.elements.keys.value.trim()) form.elements.usesKeys.checked = true; });
   byId("delivery-cancel").addEventListener("click", closeSetup);
-  byId("delivery-clear").addEventListener("click", async () => {
-    const productId = form.elements.productId.value;
-    const setup = setups.find((item) => item.productId === productId);
-    if (!(await confirmAction(`Remove ${plural(setup.freeKeys, "unused key")}?`, `This empties the stock for ${setup.title}. Keys that customers already have stay on their profiles.`, "Remove keys"))) return;
-    try { await remove("/api/admin/delivery", { productId }); } catch (error) { show(byId("delivery-message"), error.message, true); return; }
+  async function clearKeys({ productId, title }, { license, freeKeys }, keysTitle) {
+    if (!(await confirmAction(`Remove ${plural(freeKeys, "unused key")}?`, `This empties the stock of ${keysTitle} for ${title}. Keys that customers already have stay on their profiles.`, "Remove keys"))) return;
+    try { await remove("/api/admin/delivery", { productId, license }); } catch (error) { show(byId("delivery-message"), error.message, true); return; }
     closeSetup();
     await reload("delivery", "Unused keys removed.");
-  });
+  }
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const submit = form.querySelector('[type="submit"]');
@@ -141,7 +164,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
       productId,
       usesKeys: form.elements.usesKeys.checked,
       downloadUrl: form.elements.downloadUrl.value.trim(),
-      keys: form.elements.keys.value.split(/\r?\n/).map((key) => key.trim()).filter(Boolean),
+      keys: Object.fromEntries([...byId("delivery-keys").querySelectorAll("textarea")].map((box) => [box.dataset.license, box.value.split(/\r?\n/).map((key) => key.trim()).filter(Boolean)])),
     };
     submit.disabled = true;
     show(message, "Saving…");
@@ -151,7 +174,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
       let delivered = result.delivered;
       // Waiting orders are served in groups, so carry on while there are more and keys are left for them.
       while (result.delivered && result.waiting) {
-        result = await post("/api/admin/delivery", { ...body, keys: [] });
+        result = await post("/api/admin/delivery", { ...body, keys: {} });
         delivered += result.delivered;
       }
       closeSetup();

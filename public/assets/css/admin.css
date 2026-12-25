@@ -46,6 +46,11 @@
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .admin-form .form-actions { margin-top: 0; }
 
+.license-prices { min-width: 0; margin: 0; padding: 0; border: 0; }
+.license-prices legend { padding: 0; color: var(--color-text-soft); font-size: var(--text-sm); }
+#license-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
+.admin-form .input:disabled { opacity: .5; }
+
 .admin-artwork { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2) var(--space-4); }
 .admin-artwork > img { width: 8rem; aspect-ratio: 16 / 10; border-radius: var(--radius-sm); background: var(--color-bg); object-fit: cover; }
 /* The category's picture in the two shapes the store crops it to. Styles come from catalog.css. */
