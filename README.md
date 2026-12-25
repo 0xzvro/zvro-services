@@ -189,6 +189,7 @@ functions/
   api/checkout.js               Stripe Checkout Session creation
   _chains.js                    Coins, prices, and reading the blockchains
   _crypto.js                    Matches crypto payments to orders
+  _keygen.js                    Makes, suspends and restores license keys in Keygen
   api/crypto/[order].js         State of a crypto payment
   api/stripe/webhook.js         Signed Stripe payment event handler
 migrations/0001_init.sql        D1 schema and initial categories/status components
@@ -221,6 +222,8 @@ vite.config.js                  Multi-page Vite build input/output
 `migrations/0004_home_hero.sql` adds `home_hero`, one optional row with the home page's top section as edited on the Dev page. With no row, the text and artwork in `public/index.html` are shown. `functions/index.js` puts the saved version into the page on the server, and `functions/api/admin/home.js` (GET, POST, DELETE, admins only) reads, saves and resets it. The editor is `public/assets/js/admin-home.js`; it repeats the original text, so change it together with `index.html`.
 
 `migrations/0005_email_sign_in.sql` adds `users.email` and `email_codes`, and `0006_linked_sign_in.sql` adds `email_logins` and `sessions.method`. See Email login below.
+
+`migrations/0010_keygen.sql` adds `product_delivery.key_source`, `keygen_products`, `keygen_policies` and `keygen_keys`. See Keygen below.
 
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
@@ -262,7 +265,31 @@ A product can be sold for 1 day, 3 days, 1 week, 1 month or lifetime, each with 
 - `product_keys.license` and `order_items.license` say which length a key is for and which one was bought. A customer only gets a key for the length they paid for. An empty value means a product without lengths.
 - The order line's title includes the length, such as "Rust Pro (1 week)", so the account page, emails, Discord messages and the Dev page all show it.
 - If a length is taken off sale, its unused keys and waiting orders stay on the Dev page. The download is the same for every length.
-- The store does not time licenses or show when they end. That is up to the system that made the key.
+- The store does not show when a license ends. Keys from Keygen are timed there, and pasted keys by the system that made them.
+
+### Keygen
+
+Each product gets its keys from a pasted list or from [Keygen](https://keygen.sh), chosen on the Dev page (`product_delivery.key_source`, migration 0010). Keygen is off until the `KEYGEN_TOKEN` secret exists. `KEYGEN_ACCOUNT_ID` is in `wrangler.toml`. The code is `functions/_keygen.js`.
+
+- Saving a product with Keygen makes one Keygen product for it and one policy for each length it is sold for. Their ids are in `keygen_products` and `keygen_policies`. If one is deleted in Keygen, it is made again.
+- When an order is paid, the store picks random keys, saves them in `keygen_keys`, and then asks Keygen to make licenses with exactly those keys. Asking again after a lost answer therefore never makes a second one. The customer gets the keys once all of the line's keys exist.
+- If Keygen can't make a key, the paid order waits, and the Dev page says why. Visits to the store try again, at most once a minute for each order, and so does "Deliver now". While a paid order waits because the plan is full or the token is refused, Keygen products show as out of stock. A short outage does not stop sales.
+- Marking an order as refunded suspends its keys, and undoing it turns them on again.
+- The time starts when a program first checks the key. 1 month is 2,629,746 seconds, Keygen's own value. Keys are not locked to one computer.
+- Only the order number is sent to Keygen, nothing about the customer. So every key counts by itself toward the plan's limit of active users.
+- Keygen revokes an admin token when that admin changes their password, two-factor sign-in or permissions. Make a new one and replace the secret.
+
+A program checks a key with this request. It needs no token, and no token may ever be put in a program.
+
+```http
+POST https://api.keygen.sh/v1/accounts/<KEYGEN_ACCOUNT_ID>/licenses/actions/validate-key
+Content-Type: application/vnd.api+json
+Accept: application/vnd.api+json
+
+{ "meta": { "key": "<the customer's key>", "scope": { "product": "<product ID from the Dev page>" } } }
+```
+
+Open the program only if `meta.valid` is `true`. Otherwise `meta.code` says why, such as `EXPIRED`, `SUSPENDED`, `NOT_FOUND` or `PRODUCT_SCOPE_MISMATCH`. The product is required, so a key for one product can't open another. `data.attributes.expiry` is the end date, or `null` for lifetime. To catch a faked server, verify the [response signature](https://keygen.sh/docs/api/signatures/) with the account's public key.
 
 ### Checkout and webhook
 
@@ -340,6 +367,7 @@ Required private Cloudflare Pages secrets include:
 - `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages and for opening the Dev page after an email sign-in. The bot must be in the server)
 - `RESEND_API_KEY` (optional: a Resend key with Sending access for `mail.zvroservices.ink`. Turns on email login and order emails)
 - `SOLANA_RPC_URL` (optional: a private Solana RPC address, such as a free Helius one. The public servers limit busy callers)
+- `KEYGEN_TOKEN` (optional: an admin token from Keygen. Lets Keygen make the license keys)
 - `BLOCKSCOUT_API_KEY` (optional: a free key from dev.blockscout.com. Turns on ETH, and USDT if it has an address)
 
 `DISCORD_CLIENT_ID` is currently declared as a non-secret `[vars]` value in `wrangler.toml`; keep the deployed value aligned if it changes. Some dashboard configurations may manage variables through Wrangler instead; check the actual project settings before trying to add a duplicate dashboard variable. Never put secret values into this README, GitHub, client JS, or screenshots.

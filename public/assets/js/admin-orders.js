@@ -9,6 +9,7 @@ const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one :
 export function createOrderPanels({ el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction }) {
   const form = byId("delivery-form");
   let setups = [];
+  let keygen = { ready: false, problem: "" };
   let orders = [];
   let unmatched = [];
   let month = { sales: 0, cents: 0 };
@@ -22,20 +23,22 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   function describe(setup) {
     const parts = [];
-    if (setup.usesKeys) {
+    if (setup.keySource === "keygen") parts.push("Keys from Keygen", `${setup.usedKeys} given out`);
+    if (setup.keySource === "list") {
       const left = setup.stock.filter((entry) => entry.onSale).map((entry) => (entry.license ? `${LICENSES[entry.license]}: ${entry.freeKeys}` : plural(entry.freeKeys, "key")));
       parts.push(`${left.join(", ")} left`, `${setup.usedKeys} given out`);
     }
     if (setup.fileName) parts.push(`${setup.fileName}, ${fileSize(setup.fileSize)}`);
     else if (setup.downloadUrl) parts.push("Download link");
-    if (setup.waiting) parts.push(`${plural(setup.waiting, "paid order")} waiting for keys`);
+    if (setup.waiting) parts.push(`${plural(setup.waiting, "paid order")} waiting for ${setup.keySource === "keygen" ? "Keygen" : "keys"}`);
     return parts.join(" · ") || "Delivered by hand";
   }
   function setupPill(setup) {
+    if (setup.keySource === "keygen") return keygen.ready && !keygen.problem ? pill("Automatic", "on") : pill("Keygen problem", "error");
     const lowest = Math.min(...setup.stock.filter((entry) => entry.onSale).map((entry) => entry.freeKeys));
-    if (setup.usesKeys && !lowest) return pill("Out of keys", "error");
-    if (setup.usesKeys && lowest < 5) return pill("Low stock", "warn");
-    return setup.usesKeys || setup.downloadUrl || setup.fileName ? pill("Automatic", "on") : pill("By hand", "off");
+    if (setup.keySource === "list" && !lowest) return pill("Out of keys", "error");
+    if (setup.keySource === "list" && lowest < 5) return pill("Low stock", "warn");
+    return setup.keySource === "list" || setup.downloadUrl || setup.fileName ? pill("Automatic", "on") : pill("By hand", "off");
   }
   function renderSetups() {
     const list = byId("delivery-list");
@@ -59,6 +62,19 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     // The file is used instead of a link, so only one of them is on screen.
     byId("delivery-link").hidden = Boolean(setup.fileName);
   }
+  const keySource = form.elements.keySource;
+  function showSource() {
+    const setup = setups.find((item) => item.productId === form.elements.productId.value);
+    const chosen = keySource.value;
+    byId("delivery-keys").hidden = chosen !== "list";
+    byId("key-source-hint").textContent = {
+      none: "Customers get only the download, or what you deliver by hand.",
+      list: "Each order takes one key from the list. The product shows as out of stock when they run out.",
+      keygen: `Keygen makes a key for each order. It works for the length that was bought. The time starts when your program first checks the key.${setup?.keygenId ? ` Product ID for your program: ${setup.keygenId}` : " Save, then open this again to see the product ID for your program."}`,
+    }[chosen];
+  }
+  keySource.addEventListener("change", showSource);
+
   /** A box for new keys for each license length, with its stock. */
   function showKeys(setup) {
     byId("delivery-keys").replaceChildren(...[...setup.stock].sort((a, b) => b.onSale - a.onSale).map((entry) => {
@@ -67,8 +83,6 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
       const keys = el("textarea", "input");
       Object.assign(keys, { autocapitalize: "none", autocomplete: "off", spellcheck: false });
       keys.dataset.license = entry.license;
-      // Pasting keys nearly always means the product should use them.
-      keys.addEventListener("input", () => { if (keys.value.trim()) form.elements.usesKeys.checked = true; });
       field.append(keys);
       const stock = el("p", "admin-hint", [`${plural(entry.freeKeys, "unused key")} in stock.`,
         entry.waiting ? `${plural(entry.waiting, "paid order")} waiting.` : "", entry.onSale ? "" : "No longer sold."].filter(Boolean).join(" "));
@@ -84,7 +98,11 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
   function openSetup(setup) {
     form.reset(); form.hidden = false; notice("delivery", ""); show(byId("delivery-message"), "");
     form.elements.productId.value = setup.productId;
-    form.elements.usesKeys.checked = setup.usesKeys;
+    const option = keySource.querySelector('[value="keygen"]');
+    option.disabled = !keygen.ready && setup.keySource !== "keygen";
+    option.textContent = option.disabled ? "Keygen (not connected)" : "A new key from Keygen";
+    keySource.value = setup.keySource;
+    showSource();
     form.elements.downloadUrl.value = setup.downloadUrl;
     showFile(setup); show(byId("delivery-file-message"), "");
     byId("delivery-form-title").textContent = `Delivery for ${setup.title}`;
@@ -162,9 +180,9 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     const productId = form.elements.productId.value;
     const body = {
       productId,
-      usesKeys: form.elements.usesKeys.checked,
+      keySource: keySource.value,
       downloadUrl: form.elements.downloadUrl.value.trim(),
-      keys: Object.fromEntries([...byId("delivery-keys").querySelectorAll("textarea")].map((box) => [box.dataset.license, box.value.split(/\r?\n/).map((key) => key.trim()).filter(Boolean)])),
+      keys: keySource.value !== "list" ? {} : Object.fromEntries([...byId("delivery-keys").querySelectorAll("textarea")].map((box) => [box.dataset.license, box.value.split(/\r?\n/).map((key) => key.trim()).filter(Boolean)])),
     };
     submit.disabled = true;
     show(message, "Saving…");
@@ -231,14 +249,21 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   async function act(control, body, done) {
     control.disabled = true;
-    try { await post("/api/admin/orders", body); await reload("order", done); } catch (error) { notice("order", error.message, true); control.disabled = false; }
+    try { const result = await post("/api/admin/orders", body); await reload("order", typeof done === "function" ? done(result) : done); } catch (error) { notice("order", error.message, true); control.disabled = false; }
   }
 
   const hasDiscord = (order) => Boolean(order.discord_id) && !order.discord_id.startsWith("email:");
   // An account can have both. The store then sends both and records one result.
   const messageName = (order) => (!order.account_email ? "Discord message" : hasDiscord(order) ? "Message" : "Email");
 
+  const KEYGEN_PROBLEMS = {
+    limit: "Waiting for Keygen: your plan is full. Delete keys you don’t need there, or upgrade.",
+    access: "Waiting for Keygen: it refused the token. Check KEYGEN_TOKEN in Cloudflare.",
+    unreachable: "Waiting for Keygen: it didn’t answer. The store keeps trying.",
+  };
+
   function describeLine(order, item) {
+    if (!item.delivered_at && item.keygen_problem) return KEYGEN_PROBLEMS[item.keygen_problem];
     if (!item.delivered_at) return item.awaiting_stock ? "Waiting for keys. Add stock under Automatic delivery." : "Not delivered";
     const parts = [`Delivered ${shortDate(item.delivered_at)}`];
     if (item.keys.length) parts.push(plural(item.keys.length, "key"));
@@ -323,8 +348,8 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     if (["paid", "refunded"].includes(order.state)) {
       const undo = order.state === "refunded";
       const refund = button(undo ? "Undo refund" : "Mark as refunded", "secondary", async () => {
-        if (!undo && !(await confirmAction("Mark this order as refunded?", "This doesn’t send any money, so refund the customer first. Their key and download disappear from their account. A key they already copied keeps working until you cancel it where it was made.", "Mark as refunded"))) return;
-        await act(refund, { action: "refunded", orderId: order.id, undo }, undo ? "The order counts as paid again." : "Order marked as refunded.");
+        if (!undo && !(await confirmAction("Mark this order as refunded?", "This doesn’t send any money, so refund the customer first. Their key and download disappear from their account. Keys made by Keygen are turned off too. A key from a pasted list keeps working until you cancel it where it was made.", "Mark as refunded"))) return;
+        await act(refund, { action: "refunded", orderId: order.id, undo }, ({ keysChanged }) => `${undo ? "The order counts as paid again." : "Order marked as refunded."}${keysChanged ? "" : ` Keygen didn’t confirm that its key is ${undo ? "on" : "off"}, so check it there.`}`);
       }, `${undo ? "Undo the refund of" : "Mark as refunded:"} order ${order.id.slice(0, 8)}`);
       row.append(el("div", "order-crypto"));
       row.lastChild.append(refund);
@@ -343,10 +368,11 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   async function refresh() {
     const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request(`/api/admin/orders${search ? `?q=${encodeURIComponent(search)}` : ""}`)]);
-    setups = delivery.products; orders = recent.orders; unmatched = recent.unmatched; month = recent.month; toDeliver = recent.toDeliver; messages = { discord: recent.discordMessages, email: recent.emailMessages };
+    setups = delivery.products; keygen = delivery.keygen; orders = recent.orders; unmatched = recent.unmatched; month = recent.month; toDeliver = recent.toDeliver; messages = { discord: recent.discordMessages, email: recent.emailMessages };
     byId("discord-state").textContent = [
       messages.discord ? "Discord customers also get it as a direct message." : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.",
       messages.email ? "Email customers also get it by email." : "Email sign-in and order emails are off until the RESEND_API_KEY secret is added in Cloudflare.",
+      keygen.ready ? "Keygen is connected." : "Keygen is off until the KEYGEN_TOKEN secret is added in Cloudflare.",
     ].join(" ");
     renderSetups(); renderUnmatched(); renderOrders();
   }
@@ -357,5 +383,5 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     search = ""; byId("order-search").reset(); notice("order", "");
     void refresh().catch((error) => notice("order", error.message, true));
   }
-  return { refresh, showUndelivered, summary: () => ({ setups, toDeliver, unmatched: unmatched.length, month }) };
+  return { refresh, showUndelivered, summary: () => ({ setups, keygen, toDeliver, unmatched: unmatched.length, month }) };
 }

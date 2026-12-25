@@ -146,7 +146,8 @@
             <label class="field">Or a download link<input class="input" name="downloadUrl" type="url" maxlength="2000" pattern="https://.+" title="A full address that starts with https://" placeholder="https://" autocapitalize="none" spellcheck="false" aria-describedby="delivery-link-hint"></label>
             <p class="admin-hint" id="delivery-link-hint">Use this for a file that is hosted somewhere else. Anyone who has the link can open it. Leave it empty if there is nothing to download.</p>
           </div>
-          <label class="admin-check full"><input name="usesKeys" type="checkbox"><span>Give a key with each purchase<small>Shows as out of stock when the keys run out.</small></span></label>
+          <label class="field full">License key<select class="input" name="keySource" aria-describedby="key-source-hint"><option value="none">No key</option><option value="keygen">A new key from Keygen</option><option value="list">A key from your pasted list</option></select></label>
+          <p class="admin-hint full" id="key-source-hint"></p>
           <div class="full delivery-keys" id="delivery-keys"></div>
           <div class="form-actions"><button class="page-button" type="submit">Save delivery</button><button class="page-button secondary" id="delivery-cancel" type="button">Cancel</button><span class="admin-message" id="delivery-message" role="status"></span></div>
         </form>
