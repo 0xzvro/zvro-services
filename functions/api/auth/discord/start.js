@@ -1,3 +1,4 @@
+import { LINK_STATE } from "./callback.js";
 import { cookie, error, randomToken, siteUrl } from "../../../_shared.js";
 
 async function challengeFor(verifier) {
@@ -7,7 +8,9 @@ async function challengeFor(verifier) {
 
 export async function onRequestGet({ request, env }) {
   if (!env.DISCORD_CLIENT_ID) return error("Discord sign-in is not configured yet.", 503);
-  const state = randomToken(24);
+  // The state comes back in the callback, so it also carries what this trip to Discord is for.
+  const linking = new URL(request.url).searchParams.has("link");
+  const state = `${linking ? LINK_STATE : ""}${randomToken(24)}`;
   const verifier = randomToken(48);
   const callback = `${siteUrl(env, request)}/api/auth/discord/callback`;
   const url = new URL("https://discord.com/oauth2/authorize");

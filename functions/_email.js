@@ -55,7 +55,7 @@ async function send(env, message) {
 
 /** The code email has no links on purpose: there is nothing in it to click or to imitate. */
 export function sendCode(env, email, code, minutes) {
-  const title = "Your sign-in code";
+  const title = "Your code";
   const notes = [`Enter it on the page where you asked for it. It works once, for ${minutes} minutes.`,
     "If you didn’t ask for this, ignore this email. Never give the code to anyone, including us."];
   return send(env, {

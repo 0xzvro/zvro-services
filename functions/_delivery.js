@@ -1,3 +1,4 @@
+import { isEmailOnly } from "./_accounts.js";
 import { emailReady, sendOrder } from "./_email.js";
 import { nowIso, siteUrl } from "./_shared.js";
 
@@ -109,16 +110,22 @@ async function discord(env, path, body) {
 }
 
 /**
- * Sends the customer their delivered lines as one message: by email to an email account, otherwise
- * on Discord. It is an extra copy: the profile already has everything, so a failure is recorded for
- * the Dev page (in discord_state, for both kinds) and changes nothing else.
- * Does nothing until the RESEND_API_KEY or DISCORD_BOT_TOKEN secret is set.
+ * Sends the customer their delivered lines on Discord and by email, whichever the account has. It is
+ * an extra copy: the profile already has everything, so a failure is recorded for
+ * the Dev page (in discord_state, for both kinds) and changes nothing else. With two ways, one
+ * arriving is enough. Does nothing until the RESEND_API_KEY or DISCORD_BOT_TOKEN secret is set.
  */
 export async function messageCustomer(env, request, orderId, { again = false } = {}) {
   const order = await env.DB.prepare(
-    "SELECT users.discord_id, users.email FROM orders JOIN users ON users.discord_id = orders.discord_id WHERE orders.id = ? AND orders.state = 'paid'"
+    `SELECT users.discord_id, COALESCE(email_logins.email, users.email) AS email
+       FROM orders JOIN users ON users.discord_id = orders.discord_id
+       LEFT JOIN email_logins ON email_logins.user_id = users.discord_id
+      WHERE orders.id = ? AND orders.state = 'paid'`
   ).bind(orderId).first();
-  if (!order || !(order.email ? emailReady(env) : env.DISCORD_BOT_TOKEN)) return "off";
+  if (!order) return "off";
+  const byEmail = order.email && emailReady(env);
+  const byDiscord = !isEmailOnly(order.discord_id) && env.DISCORD_BOT_TOKEN;
+  if (!byEmail && !byDiscord) return "off";
   // Claiming the lines first means two runs at once cannot both send the message.
   const claimed = await env.DB.prepare(
     `UPDATE order_items SET discord_state = 'sending'
@@ -126,22 +133,25 @@ export async function messageCustomer(env, request, orderId, { again = false } =
       RETURNING id, title, delivery_details, delivered_at`
   ).bind(orderId).all();
   if (!claimed.results.length) return "off";
-  let outcome = "sent";
+  let outcome = "failed";
   try {
     const items = await withDelivery(env, claimed.results);
     const profileUrl = `${siteUrl(env, request)}/account.html`;
-    if (order.email) {
-      // Always the address they proved is theirs, never one typed at checkout.
-      await sendOrder(env, order.email, orderId, items, profileUrl);
-    } else {
+    const sendDiscord = async () => {
       const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
       await discord(env, `/channels/${channel.id}/messages`, {
         content: messageFor(items, profileUrl),
         allowed_mentions: { parse: [] },
       });
-    }
+    };
+    const results = await Promise.allSettled([
+      // Always the address they proved is theirs, never one typed at checkout.
+      ...(byEmail ? [sendOrder(env, order.email, orderId, items, profileUrl)] : []),
+      ...(byDiscord ? [sendDiscord()] : []),
+    ]);
+    if (results.some((result) => result.status === "fulfilled")) outcome = "sent";
   } catch {
-    outcome = "failed";
+    // Stays "failed".
   }
   await env.DB.prepare("UPDATE order_items SET discord_state = ? WHERE id IN (SELECT value FROM json_each(?))")
     .bind(outcome, JSON.stringify(claimed.results.map((item) => item.id))).run();
