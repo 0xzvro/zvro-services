@@ -1,7 +1,8 @@
 import { showOrders } from "./orders.js";
-import { signInPanel } from "./sign-in.js";
+import { emailSteps, signInPanel } from "./sign-in.js";
 
 const card = document.querySelector("#account-card");
+const notice = document.querySelector("#account-notice");
 const lede = document.querySelector("#account-lede");
 const logout = document.querySelector("#account-logout");
 const session = document.querySelector("#account-session");
@@ -38,18 +39,124 @@ function fact(term, value, cls = "") {
   return row;
 }
 
-function showUser(user) {
-  lede.textContent = `You’re signed in with ${user.email ? "email" : "Discord"}.`;
+const button = (cls, label, onClick) => {
+  const el = node("button", cls, label);
+  el.type = "button";
+  el.addEventListener("click", onClick);
+  return el;
+};
+
+const LINK_RESULTS = {
+  connected: "Discord is connected. You can now sign in with Discord or your email.",
+  cancelled: "Discord wasn’t connected, because the sign-in was cancelled.",
+  expired: "Your email sign-in ended before Discord was connected. Sign in with your email and try again.",
+  "has-email": "That Discord account already has another email, so it wasn’t connected. Sign in with Discord and remove that email first.",
+  "other-discord": "Your account is already connected to a different Discord account.",
+  taken: "Your email already opens another Discord account, so nothing was changed.",
+};
+
+/** One way to sign in: its name, what is connected, and a control. Returns the row, with room below for a form. */
+function loginRow(name, value, control) {
+  const row = node("li", "login-row");
   const copy = node("div");
-  copy.append(node("h2", "", user.username), node("p", "", user.isAdmin ? "Store administrator" : user.email ? "Email account" : "Discord account"));
+  copy.append(node("h3", "", name), node("p", "", value));
+  row.append(copy);
+  if (control) row.append(control);
+  return row;
+}
+
+/** Opens a box under the row in place of its button. */
+function openBelow(row, trigger, content) {
+  const box = node("div", "login-more");
+  const close = () => { box.remove(); trigger.hidden = false; trigger.focus(); };
+  box.append(...content(close));
+  trigger.hidden = true;
+  row.append(box);
+  box.querySelector("input, button")?.focus();
+}
+
+function removeControl(kind, copy) {
+  const trigger = button("button secondary small", "Remove", () => openBelow(trigger.closest("li"), trigger, (close) => {
+    const problem = node("p", "service-error");
+    problem.setAttribute("role", "alert");
+    const confirm = button("button danger small", kind === "email" ? "Remove email" : "Remove Discord", async () => {
+      confirm.disabled = true;
+      try {
+        const response = await fetch("/api/auth/unlink", {
+          method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ remove: kind }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "That didn’t work. Please try again.");
+        await load(kind === "email" ? "Your email was removed. Sign in with Discord from now on." : "Discord was removed. Sign in with your email from now on.");
+      } catch (cause) {
+        problem.textContent = cause instanceof TypeError ? "Nothing was changed. Check your connection and try again." : cause.message;
+        confirm.disabled = false;
+      }
+    });
+    const actions = node("div", "login-actions");
+    actions.append(confirm, button("button secondary small", "Cancel", close));
+    return [node("p", "", copy), problem, actions];
+  }));
+  trigger.setAttribute("aria-label", kind === "email" ? "Remove email" : "Remove Discord");
+  return trigger;
+}
+
+function loginMethods(user, emailSignIn) {
+  const both = user.hasDiscord && user.email;
+  const inUse = () => node("span", "login-note", "In use now");
+
+  let discord;
+  if (!user.hasDiscord) {
+    const connect = link("/api/auth/discord/start?link=1", "button secondary small", "Connect");
+    connect.setAttribute("aria-label", "Connect Discord");
+    discord = loginRow("Discord", "Not connected", connect);
+  } else {
+    discord = loginRow("Discord", user.username, both && (user.method === "discord" ? inUse()
+      : removeControl("discord", "Discord will stop opening this account. Your orders stay here, and you’ll sign in with your email. Signing in with Discord later starts a new, empty account.")));
+  }
+
+  let email;
+  if (user.email) {
+    email = loginRow("Email", user.email, both && (user.method === "email" ? inUse()
+      : removeControl("email", "This email will stop opening this account. Your orders stay here, and you’ll sign in with Discord. Signing in with the email later starts a new, empty account.")));
+  } else if (emailSignIn) {
+    const add = button("button secondary small", "Add", () => openBelow(add.closest("li"), add, (close) => [
+      emailSteps({
+        link: true,
+        onDone: ({ moved }) => void load(`Your email was added. You can now sign in with Discord or your email.${moved ? ` ${moved === 1 ? "1 order" : `${moved} orders`} from your email account moved here.` : ""}`),
+      }),
+      button("sign-in-link", "Cancel", close),
+    ]));
+    add.setAttribute("aria-label", "Add an email");
+    email = loginRow("Email", "Not added", add);
+  }
+
+  const section = node("section", "login-methods");
+  const title = node("h3", "login-title", "Ways to sign in");
+  title.id = "login-methods-title";
+  section.setAttribute("aria-labelledby", title.id);
+  const list = node("ul");
+  list.append(discord, ...(email ? [email] : []));
+  section.append(title, list);
+  return section;
+}
+
+function showUser(user, emailSignIn) {
+  lede.textContent = `You’re signed in with ${user.method === "email" ? "email" : "Discord"}.`;
+  const copy = node("div");
+  copy.append(node("h2", "", user.username), node("p", "", user.isAdmin ? "Store administrator" : user.hasDiscord ? "Discord account" : "Email account"));
   const person = node("div", "account-person");
   person.append(avatarFor(user), copy);
-  const facts = node("dl", "account-facts");
-  facts.append(fact("Sign-in method", user.email ? "Code by email" : "Discord"), user.email ? fact("Email", user.email) : fact("Discord ID", user.id, "is-mono"));
   const actions = node("div", "service-actions");
   if (user.isAdmin) actions.append(link("/admin/", "button", "Open Dev page"));
   actions.append(link("/#products", user.isAdmin ? "button secondary" : "button", "Browse products"));
-  card.replaceChildren(person, facts, actions);
+  const parts = [person, loginMethods(user, emailSignIn)];
+  if (user.hasDiscord) {
+    const facts = node("dl", "account-facts");
+    facts.append(fact("Discord ID", user.id, "is-mono"));
+    parts.push(facts);
+  }
+  card.replaceChildren(...parts, actions);
   session.hidden = false;
 }
 
@@ -67,7 +174,15 @@ function takeReturnToCart() {
   } catch { return false; }
 }
 
-async function load() {
+/** Reads and clears the result that connecting Discord leaves in the address. */
+function takeLinkResult() {
+  const result = LINK_RESULTS[new URLSearchParams(location.search).get("link")] || "";
+  if (result) history.replaceState(null, "", location.pathname + location.hash);
+  return result;
+}
+
+async function load(message = "") {
+  notice.textContent = message;
   card.setAttribute("aria-busy", "true");
   try {
     const response = await fetch("/api/auth/me", { headers: { accept: "application/json" } });
@@ -76,7 +191,7 @@ async function load() {
     if (user) {
       // The cart asked for this sign-in, so carry on there.
       if (takeReturnToCart()) { location.replace("/cart.html"); return; }
-      showUser(user);
+      showUser(user, emailSignIn);
       void showOrders(document.querySelector("#account-orders"));
     } else if (emailSignIn) {
       lede.textContent = "Sign in to see your orders, keys and downloads.";
@@ -117,4 +232,4 @@ logout.addEventListener("click", async () => {
   }
 });
 
-void load();
+void load(takeLinkResult());

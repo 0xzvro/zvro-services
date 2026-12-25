@@ -1,4 +1,4 @@
-// The sign-in choices on the account page: Discord, or a code sent by email.
+// Sign-in on the account page: Discord or a code sent by email, and adding an email to a Discord account.
 import { button, el, link } from "./cart-view.js";
 
 async function post(path, body) {
@@ -48,8 +48,13 @@ function oneFieldForm({ label, hint, input, action, busy, submit }) {
   return { form, fail };
 }
 
-/** Returns the panel's content. onSignedIn runs once the code is accepted. */
-export function signInPanel(onSignedIn) {
+/**
+ * The two steps: ask for the address, then for the code. onDone gets the server's answer once the
+ * code is accepted. With link, the address is added to the Discord account that is signed in.
+ */
+export function emailSteps({ link: linking = false, onDone }) {
+  const action = linking ? "Add email" : "Sign in";
+  const busy = linking ? "Adding…" : "Signing in…";
   const step = el("div", "sign-in-step");
 
   function askEmail(value = "", message = "") {
@@ -72,10 +77,11 @@ export function signInPanel(onSignedIn) {
     const input = Object.assign(el("input"), { name: "code", type: "text", inputMode: "numeric", autocomplete: "one-time-code", maxLength: 12 });
     const hint = el("p", "sign-in-hint", "We sent 6 digits to ", el("strong", "", email), ". They work for 10 minutes. Check your spam folder too.");
     const { form, fail } = oneFieldForm({
-      label: "Code from the email", hint, input, action: "Sign in", busy: "Signing in…",
+      label: "Code from the email", hint, input, action, busy,
       async submit(code) {
+        let result;
         try {
-          await post("/api/auth/email/verify", { code });
+          result = await post("/api/auth/email/verify", { code, link: linking });
         } catch (cause) {
           if (!cause.ended) throw cause;
           clearInterval(timer);
@@ -83,7 +89,7 @@ export function signInPanel(onSignedIn) {
           return;
         }
         clearInterval(timer);
-        onSignedIn();
+        onDone(result);
       },
     });
     form.classList.add("is-code");
@@ -124,11 +130,16 @@ export function signInPanel(onSignedIn) {
   }
 
   askEmail();
+  return step;
+}
+
+/** Returns the panel's content. onSignedIn runs once the code is accepted. */
+export function signInPanel(onSignedIn) {
   const or = el("p", "sign-in-or", "or");
   return [
     el("h2", "", "Sign in"),
     el("p", "account-notice", "There’s no password. Use Discord, or get a code by email."),
-    el("div", "sign-in", link("/api/auth/discord/start", "button", "Sign in with Discord"), or, step),
-    el("p", "sign-in-note", "Use the same way each time. Discord and email are separate accounts, so orders don’t move between them."),
+    el("div", "sign-in", link("/api/auth/discord/start", "button", "Sign in with Discord"), or, emailSteps({ onDone: onSignedIn })),
+    el("p", "sign-in-note", "Already use Discord here? Sign in with Discord, then add your email on this page. Both will open the same account."),
   ];
 }
