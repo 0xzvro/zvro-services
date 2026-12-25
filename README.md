@@ -259,13 +259,13 @@ The success page is not itself payment verification. Never place Stripe keys or 
 
 ### Crypto payments
 
-Customers can pay with Bitcoin, SOL, or USDT on Tron (TRC-20) instead of Stripe. The money goes straight to the store's own wallets, whose public addresses are the `CRYPTO_*` values in `wrangler.toml`. An empty address turns that coin off. The site never holds a private key or recovery phrase, so it can't move or refund anything.
+Customers can pay with Bitcoin, SOL or ETH instead of Stripe. USDT on Ethereum (ERC-20) is built but off, because `CRYPTO_USDT_ETH_ADDRESS` is empty. The money goes straight to the store's own receiving addresses, now from a Coinbase account, whose public addresses are the `CRYPTO_*` values in `wrangler.toml`. An empty address turns that coin off. ETH and USDT also stay off until the `BLOCKSCOUT_API_KEY` secret exists. The site never holds a private key or recovery phrase, so it can't move or refund anything.
 
-- `POST /api/checkout` with a `coin` records a pending order and sends the customer to `/checkout/crypto.html?order=<id>`. Bitcoin and SOL use the current Coinbase price, or Kraken's if Coinbase is down. One USDT always counts as one dollar.
-- Each order asks for a slightly different amount, at most a few cents over the price. The exact amount is how `functions/_crypto.js` recognizes the payment, so a payment of any other amount is never matched.
+- `POST /api/checkout` with a `coin` records a pending order and sends the customer to `/checkout/crypto.html?order=<id>`. Bitcoin, SOL and ETH use the current Coinbase price, or Kraken's if Coinbase is down. One USDT always counts as one dollar.
+- Each order asks for a slightly different amount, usually less than 20 cents over the price. The exact amount is how `functions/_crypto.js` recognizes the payment, so a payment of any other amount is never matched.
 - The price holds for 60 minutes. Payments made up to 90 minutes after checkout (24 hours for Bitcoin) still count. After that the order fails.
-- Bitcoin needs one confirmation. Solana payments must be finalized and Tron payments confirmed. Then the order is paid and delivered like a Stripe one.
-- `functions/_chains.js` reads the public services: mempool.space and blockstream.info, public Solana RPC servers, and TronGrid. It looks when a payment page is open and when anyone loads the store or the Dev page, at most every 10 seconds per coin. There is no timer, so with no visitors at all, an order waits for the next visit.
+- Bitcoin needs one confirmation. Solana payments must be finalized, and Ethereum payments about 3 minutes old. Then the order is paid and delivered like a Stripe one.
+- `functions/_chains.js` reads the public services: mempool.space and blockstream.info, public Solana RPC servers, and Blockscout. It looks when a payment page is open and when anyone loads the store or the Dev page, at most every 10 seconds per coin, or 20 on Ethereum to stay within Blockscout's free plan. There is no timer, so with no visitors at all, an order waits for the next visit.
 - The Orders panel on the Dev page lists money that matched no order, and has "Mark as paid" for crypto orders.
 - `migrations/0008_crypto_payments.sql` adds `crypto_payments` (what each order asks for), `crypto_transactions` (what arrived), and `crypto_checks`.
 
@@ -323,7 +323,7 @@ Required private Cloudflare Pages secrets include:
 - `DISCORD_BOT_TOKEN` (optional: the bot token of the same Discord application used for sign-in, for delivery messages)
 - `RESEND_API_KEY` (optional: a Resend key with Sending access for `mail.zvroservices.ink`. Turns on email login and order emails)
 - `SOLANA_RPC_URL` (optional: a private Solana RPC address, such as a free Helius one. The public servers limit busy callers)
-- `TRONGRID_API_KEY` (optional: a free TronGrid key, for higher limits)
+- `BLOCKSCOUT_API_KEY` (optional: a free key from dev.blockscout.com. Turns on ETH, and USDT if it has an address)
 
 `DISCORD_CLIENT_ID` is currently declared as a non-secret `[vars]` value in `wrangler.toml`; keep the deployed value aligned if it changes. Some dashboard configurations may manage variables through Wrangler instead; check the actual project settings before trying to add a duplicate dashboard variable. Never put secret values into this README, GitHub, client JS, or screenshots.
 

@@ -2,7 +2,7 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout } from "./cart.js";
 
-const COIN_NAMES = { btc: "Bitcoin", sol: "Solana", usdt: "USDT" };
+const COIN_NAMES = { btc: "Bitcoin", sol: "Solana", eth: "Ethereum", usdt: "USDT" };
 
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 

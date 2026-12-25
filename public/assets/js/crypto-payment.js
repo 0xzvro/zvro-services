@@ -40,11 +40,13 @@ function showDetails() {
   byId("crypto-network-note").textContent = {
     btc: "Send Bitcoin on the Bitcoin network. Lightning and wrapped Bitcoin won’t arrive.",
     sol: "Send SOL on the Solana network. Other tokens and networks won’t arrive.",
-    usdt: "Send USDT on the Tron network (TRC-20). USDT sent on any other network can be lost. The QR code only holds the address, so enter the amount yourself.",
-  }[order.coin];
-  byId("crypto-speed").textContent = order.coin === "btc"
-    ? "Bitcoin needs one confirmation, usually 10 to 60 minutes. You can close this page. Your order arrives on your profile."
-    : "This usually takes a minute or two. You can close this page. Your order arrives on your profile.";
+    eth: "Send ETH on the main Ethereum network. ETH sent on Base, Arbitrum or any other network won’t be recognized.",
+    usdt: "Send USDT on the Ethereum network (ERC-20). USDT sent on any other network can be lost.",
+  }[order.coin] + (order.link === order.address ? " The QR code only holds the address, so enter the amount yourself." : "");
+  byId("crypto-speed").textContent = `${{
+    btc: "Bitcoin needs one confirmation, usually 10 to 60 minutes.",
+    sol: "This usually takes a minute or two.",
+  }[order.coin] || "This usually takes about 5 minutes."} You can close this page. Your order arrives on your profile.`;
 }
 
 function draw() {
@@ -61,11 +63,11 @@ function draw() {
   } else if (order.state === "failed") {
     say("This payment has ended.", "No payment arrived in time. If you did send one, message us in Discord with your order number and we’ll sort it out.", [cart, ["Open Discord", DISCORD]]);
   } else if (order.transactionUrl) {
-    say("We can see your payment.", "It’s waiting for its first confirmation on the Bitcoin network, usually 10 to 60 minutes. You can close this page. Your order arrives on your profile.", [["View transaction", order.transactionUrl], orders]);
+    say("We can see your payment.", `It’s waiting to be confirmed, which usually takes ${order.coin === "btc" ? "10 to 60" : "about 5"} minutes. You can close this page. Your order arrives on your profile.`, [["View transaction", order.transactionUrl], orders]);
   } else if (paying) {
     const minutes = Math.floor(left / 60_000);
     byId("crypto-time").textContent = `${minutes}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
-    say(`Pay with ${order.name}`, "Send the payment from your wallet. This page updates by itself when it arrives.", order.coin === "usdt" ? [cart] : [["Open in your wallet app", order.link], cart]);
+    say(`Pay with ${order.name}`, "Send the payment from your wallet. This page updates by itself when it arrives.", order.link === order.address ? [cart] : [["Open in your wallet app", order.link], cart]);
   } else {
     say("This price has ended.", "Don’t send a payment for it now. Check out again for a new amount. If you already sent it, keep this page open and we’ll keep looking.", [cart, orders]);
   }

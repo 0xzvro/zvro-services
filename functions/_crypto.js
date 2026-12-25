@@ -5,7 +5,6 @@ import { nowIso } from "./_shared.js";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const QUOTE_MINUTES = 60;
-const CHECK_EVERY = 10_000;
 // An amount is not used again for this long, so a late payment can't be taken for someone else's.
 const AMOUNT_RESERVED = 3 * DAY;
 // A Bitcoin payment with a low fee can wait this long for its first confirmation.
@@ -88,7 +87,7 @@ async function checkCoin(env, request, waitUntil, coin) {
   const claimed = await env.DB.prepare(
     `INSERT INTO crypto_checks (coin, checked_at) VALUES (?1, ?2)
      ON CONFLICT (coin) DO UPDATE SET checked_at = ?2 WHERE checked_at < ?3 RETURNING coin`
-  ).bind(coin, nowIso(), isoIn(-CHECK_EVERY)).first();
+  ).bind(coin, nowIso(), isoIn(-COINS[coin].checkSeconds * 1000)).first();
   if (!claimed) return;
 
   const open = (await env.DB.prepare(`SELECT crypto_payments.* FROM ${WAITING} AND coin = ?`).bind(coin).all()).results;

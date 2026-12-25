@@ -1,25 +1,27 @@
 // Reads prices and incoming payments from public services. Nothing here can move money.
 
-// Tether's own contract on Tron. Anything else that calls itself USDT is ignored.
-const USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+// Tether's own contract on Ethereum. Anything else that calls itself USDT is ignored.
+const USDT_CONTRACT = "0xdac17f958d2ee523a2206206994597c13d831ec7";
 const BITCOIN_APIS = ["https://mempool.space/api", "https://blockstream.info/api"];
 // The public ones refuse busy callers, so SOLANA_RPC_URL (a free Helius address, for example) goes first when it is set.
 const SOLANA_RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
 const MAX_PAGES = 4;
 const MAX_LOOKUPS = 12;
+// About 15 blocks. A younger Ethereum payment is shown to the customer but not counted yet.
+const ETHEREUM_SETTLED = 3 * 60_000;
 
 const BITCOIN_ADDRESS = /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/;
-const TRON_ADDRESS = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+const ETHEREUM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /**
  * step and slots make each order's amount unique: up to `slots` steps are added to the price,
- * which is at most a few cents. step also keeps amounts short enough for every wallet to send.
+ * which is usually less than 20 cents. step also keeps amounts short enough for every wallet to send.
  */
 export const COINS = {
   btc: {
     name: "Bitcoin", symbol: "BTC", network: "Bitcoin", decimals: 8, step: 1, slots: 150,
-    acceptMinutes: 24 * 60, clockSlackMinutes: 60, smallest: 500,
+    acceptMinutes: 24 * 60, clockSlackMinutes: 60, smallest: 500, checkSeconds: 10,
     address: (env) => env.CRYPTO_BTC_ADDRESS, valid: BITCOIN_ADDRESS,
     link: (address, amount) => `bitcoin:${address}?amount=${amount}`,
     transactionUrl: (txid) => `https://mempool.space/tx/${txid}`,
@@ -27,20 +29,28 @@ export const COINS = {
   },
   sol: {
     name: "Solana", symbol: "SOL", network: "Solana", decimals: 9, step: 1000, slots: 499,
-    acceptMinutes: 90, clockSlackMinutes: 2, smallest: 1_000_000,
+    acceptMinutes: 90, clockSlackMinutes: 2, smallest: 1_000_000, checkSeconds: 10,
     address: (env) => env.CRYPTO_SOL_ADDRESS, valid: SOLANA_ADDRESS,
     link: (address, amount) => `solana:${address}?amount=${amount}&label=Zvro%20Services`,
     transactionUrl: (txid) => `https://solscan.io/tx/${txid}`,
     incoming: solanaPayments,
   },
-  usdt: {
-    name: "USDT", symbol: "USDT", network: "Tron (TRC-20)", decimals: 6, step: 100, slots: 499,
-    acceptMinutes: 90, clockSlackMinutes: 2, smallest: 100_000,
-    address: (env) => env.CRYPTO_USDT_TRON_ADDRESS, valid: TRON_ADDRESS,
-    // Wallets do not agree on a payment link for Tron, so its QR code is only the address.
+  eth: {
+    name: "Ethereum", symbol: "ETH", network: "Ethereum", decimals: 9, step: 100, slots: 299,
+    acceptMinutes: 90, clockSlackMinutes: 5, smallest: 100_000, checkSeconds: 20,
+    address: (env) => env.BLOCKSCOUT_API_KEY && env.CRYPTO_ETH_ADDRESS, valid: ETHEREUM_ADDRESS,
+    // Exchanges do not agree on a payment link for Ethereum, so its QR code is only the address.
     link: (address) => address,
-    transactionUrl: (txid) => `https://tronscan.org/#/transaction/${txid}`,
-    incoming: tronPayments,
+    transactionUrl: (txid) => `https://etherscan.io/tx/${txid}`,
+    incoming: etherPayments,
+  },
+  usdt: {
+    name: "USDT", symbol: "USDT", network: "Ethereum (ERC-20)", decimals: 6, step: 100, slots: 499,
+    acceptMinutes: 90, clockSlackMinutes: 5, smallest: 100_000, checkSeconds: 20,
+    address: (env) => env.BLOCKSCOUT_API_KEY && env.CRYPTO_USDT_ETH_ADDRESS, valid: ETHEREUM_ADDRESS,
+    link: (address) => address,
+    transactionUrl: (txid) => `https://etherscan.io/tx/${txid}`,
+    incoming: usdtPayments,
   },
 };
 
@@ -49,7 +59,7 @@ export function coinAddress(env, coin) {
   return address && COINS[coin].valid.test(address) ? address : "";
 }
 
-/** The coins that have an address set, in the order customers see them. */
+/** The coins that can be paid with now, in the order customers see them. */
 export const coinsOnSale = (env) => Object.keys(COINS).filter((coin) => coinAddress(env, coin));
 
 /** Whole units as a plain decimal, without rounding or trailing zeros: 1050000 at 6 decimals is "1.05". */
@@ -156,21 +166,62 @@ async function solanaPayments(env, address, { since, known }) {
   }));
 }
 
-async function tronPayments(env, address, { since, known }) {
-  const query = new URLSearchParams({ only_confirmed: "true", only_to: "true", limit: "200", contract_address: USDT_CONTRACT, min_timestamp: String(since) });
-  const headers = env.TRONGRID_API_KEY ? { "TRON-PRO-API-KEY": env.TRONGRID_API_KEY } : {};
-  const payments = new Map();
+/** Reads one of Blockscout's lists for an address, newest first, back to `since`. */
+async function blockscoutList(env, address, list, since) {
+  const items = [];
+  let query = new URLSearchParams();
   for (let count = 0; count < MAX_PAGES; count += 1) {
-    const page = await getJson(`https://api.trongrid.io/v1/accounts/${address}/transactions/trc20?${query}`, { headers });
-    if (!Array.isArray(page.data)) throw new Error("TronGrid sent no list");
-    for (const entry of page.data) {
-      if (entry.type !== "Transfer" || entry.to !== address || entry.token_info?.address !== USDT_CONTRACT || known.has(entry.transaction_id)) continue;
-      // One transaction can hold several transfers to the same address.
-      const units = (payments.get(entry.transaction_id)?.units || 0) + Number(entry.value);
-      payments.set(entry.transaction_id, { txid: entry.transaction_id, units, time: entry.block_timestamp, confirmed: true });
-    }
-    if (page.data.length < 200 || !page.meta?.fingerprint) return { payments: [...payments.values()], complete: true };
-    query.set("fingerprint", page.meta.fingerprint);
+    query.set("filter", "to");
+    if (list === "token-transfers") { query.set("type", "ERC-20"); query.set("token", USDT_CONTRACT); }
+    query.set("apikey", env.BLOCKSCOUT_API_KEY);
+    const page = await getJson(`https://api.blockscout.com/1/api/v2/addresses/${address}/${list}?${query}`);
+    if (!Array.isArray(page.items)) throw new Error("Blockscout sent no list");
+    items.push(...page.items);
+    const oldest = page.items.at(-1);
+    if (!page.next_page_params || !oldest || (oldest.timestamp && Date.parse(oldest.timestamp) < since)) return { items, complete: true };
+    query = new URLSearchParams(Object.entries(page.next_page_params).filter(([, value]) => value !== null).map(([key, value]) => [key, String(value)]));
   }
-  return { payments: [...payments.values()], complete: false };
+  return { items, complete: false };
+}
+
+const sameAddress = (party, address) => party?.hash?.toLowerCase() === address.toLowerCase();
+
+function ethereumPayment(txid, units, timestamp) {
+  const time = timestamp ? Date.parse(timestamp) : null;
+  const confirmed = time !== null && time < Date.now() - ETHEREUM_SETTLED;
+  return { txid, units, time: confirmed ? time : null, confirmed };
+}
+
+async function etherPayments(env, address, { since, known }) {
+  // Ether sent by a contract, as some exchanges and wallets do, is only in the internal list.
+  const [direct, internal] = await Promise.all([
+    blockscoutList(env, address, "transactions", since),
+    blockscoutList(env, address, "internal-transactions", since),
+  ]);
+  const found = new Map();
+  const gwei = (value) => Number(BigInt(value) / 1_000_000_000n);
+  for (const item of internal.items) {
+    if (!item.success || !sameAddress(item.to, address)) continue;
+    const units = (found.get(item.transaction_hash)?.units || 0) + gwei(item.value);
+    found.set(item.transaction_hash, ethereumPayment(item.transaction_hash, units, item.timestamp));
+  }
+  for (const item of direct.items) {
+    const failed = item.timestamp && item.status !== "ok";
+    if (!failed && sameAddress(item.to, address)) found.set(item.hash, ethereumPayment(item.hash, gwei(item.value), item.timestamp));
+  }
+  return { payments: [...found.values()].filter((payment) => !known.has(payment.txid)), complete: direct.complete && internal.complete };
+}
+
+async function usdtPayments(env, address, { since, known }) {
+  const { items, complete } = await blockscoutList(env, address, "token-transfers", since);
+  const found = new Map();
+  for (const item of items) {
+    const contract = item.token?.address_hash || item.token?.address || "";
+    if (contract.toLowerCase() !== USDT_CONTRACT || !sameAddress(item.to, address)) continue;
+    const txid = item.transaction_hash || item.tx_hash;
+    // One transaction can hold several transfers to the same address.
+    const units = (found.get(txid)?.units || 0) + Number(item.total.value);
+    found.set(txid, ethereumPayment(txid, units, item.timestamp));
+  }
+  return { payments: [...found.values()].filter((payment) => !known.has(payment.txid)), complete };
 }
