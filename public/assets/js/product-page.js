@@ -1,4 +1,4 @@
-// product.html?slug=... shows one product from the store catalog.
+// /product?slug=... shows one product from the store catalog.
 import { statusBadge } from "./statuses.js";
 import { artwork, buyArea, categoryHref, createProductCard, el, emptyListing, listingGrid, loadCatalog, loadFailed } from "./storefront.js";
 
@@ -28,7 +28,19 @@ function skeleton() {
   return box;
 }
 
-function showProduct(product, category) {
+/** What the customer gets and how it reaches them, from the product's delivery setup on the Dev page. */
+function facts({ delivery = {} }, payments) {
+  const { key, download } = delivery;
+  const gets = key && download ? "A key and a download" : key ? "A key" : download ? "A download" : "";
+  const rows = [
+    ["You get", gets ? `${gets}, on your account as soon as the payment is confirmed` : "Delivered by hand after you pay. It shows up on your account"],
+    ...(payments ? [["Pay with", payments]] : []),
+    ["Sign in with", "Discord or your email"],
+  ];
+  return el("dl", "product-facts", ...rows.map(([term, value]) => el("div", "", el("dt", "", term), el("dd", "", value))));
+}
+
+function showProduct(product, category, payments) {
   document.title = `${product.title} — Zvro Services`;
   if (product.description) document.querySelector('meta[name="description"]').content = product.description.slice(0, 160);
 
@@ -39,13 +51,14 @@ function showProduct(product, category) {
     panel.append(stock);
   }
   panel.append(buyArea(product));
+  if (Number(product.priceCents) > 0) panel.append(facts(product, payments));
 
   const about = el("section", "product-about", el("h2", "", "About this product"),
     el("p", "", product.description || "No description has been added yet. Ask on Discord if you want to know more."));
 
   const related = category.products.filter((item) => item.id !== product.id).slice(0, RELATED_LIMIT);
   area.replaceChildren(breadcrumb(category, product),
-    el("div", "product-layout", el("div", "product-art", artwork(product.imageUrl, category.slug)), panel, about));
+    el("div", "product-layout", el("div", "product-art", artwork(product.imageUrl, category.slug, false)), panel, about));
   if (related.length) {
     area.append(el("section", "product-related",
       el("div", "section-head", el("h2", "", `More in ${category.title}`), link(categoryHref(category.slug), "text-link", `See all ${category.title}`)),
@@ -70,9 +83,9 @@ async function hydrateProduct() {
   area.setAttribute("aria-busy", "true");
   area.replaceChildren(skeleton());
   try {
-    const categories = await loadCatalog();
+    const { categories, payments } = await loadCatalog();
     const category = categories.find((item) => item.products.some((product) => product.slug === slug));
-    if (category) showProduct(category.products.find((product) => product.slug === slug), category);
+    if (category) showProduct(category.products.find((product) => product.slug === slug), category, payments);
     else showMessage(emptyListing("This product isn’t available", "It may have been renamed or taken off the store.", browse()));
   } catch {
     showMessage(loadFailed(hydrateProduct));

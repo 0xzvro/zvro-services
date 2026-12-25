@@ -96,6 +96,36 @@
 .listing-content h3 a:focus-visible::after { outline: 2px solid var(--color-accent-soft); outline-offset: -2px; }
 .listing-buy .button { position: relative; z-index: 1; }
 
+/* How buying works: numbered by hand so the numbers line up with the text */
+.buy-steps { display: grid; gap: var(--space-6) var(--space-7); counter-reset: step; }
+.buy-steps li { padding-top: var(--space-4); border-top: var(--border-strong); counter-increment: step; }
+.buy-steps li::before { content: counter(step); color: var(--color-text-muted); font: var(--text-sm) / 1.4 var(--font-mono); }
+.buy-steps h3 { margin-top: var(--space-5); }
+.buy-steps p { max-width: 40ch; margin-top: var(--space-2); color: var(--color-text-soft); }
+@media (min-width: 720px) { .buy-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Questions */
+.questions { display: grid; gap: var(--space-5) var(--space-7); }
+.questions-intro p { margin-top: var(--space-3); color: var(--color-text-soft); }
+.question-list details { border-top: var(--border); }
+.question-list details:last-child { border-bottom: var(--border); }
+.question-list summary {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  min-height: 4rem; padding-block: var(--space-3);
+  font-size: var(--text-lg); font-weight: var(--weight-medium); letter-spacing: var(--tracking-title);
+  list-style: none; cursor: pointer;
+}
+.question-list summary::-webkit-details-marker { display: none; }
+.question-list summary::after {
+  content: ""; flex: none; width: .625rem; height: .625rem; margin-right: var(--space-1);
+  border: solid var(--color-text-soft); border-width: 0 2px 2px 0;
+  transform: translateY(-25%) rotate(45deg); transition: transform var(--duration-base) var(--ease-out);
+}
+.question-list details[open] summary::after { transform: translateY(25%) rotate(225deg); }
+.question-list summary:hover::after { border-color: var(--color-text); }
+.question-list p { max-width: 62ch; padding-bottom: var(--space-5); color: var(--color-text-soft); }
+@media (min-width: 860px) { .questions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+
 /* Empty, error and notice */
 .empty-listing { padding: var(--space-7) var(--space-5); border-radius: var(--radius-lg); background: var(--color-surface); text-align: center; }
 .empty-listing p { max-width: 44ch; margin: var(--space-2) auto 0; color: var(--color-text-soft); }
@@ -149,6 +179,9 @@
 .product-buy .listing-price:not(.is-pending) { width: 100%; margin-bottom: var(--space-2); font-size: var(--text-2xl); }
 .product-buy .listing-buy > .button { flex: 1; }
 .product-buy .button { min-height: 3.25rem; }
+.product-facts { display: grid; gap: var(--space-3); margin-top: var(--space-5); padding-top: var(--space-5); border-top: var(--border); font-size: var(--text-sm); }
+.product-facts div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-3); }
+.product-facts dt { color: var(--color-text-muted); }
 .product-about h2, .product-related h2 { font-size: var(--text-xl); }
 .product-about p { max-width: 65ch; margin-top: var(--space-3); color: var(--color-text-soft); white-space: pre-line; overflow-wrap: anywhere; }
 .product-related { margin-top: var(--space-section); }
