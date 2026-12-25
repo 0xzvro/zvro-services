@@ -6,7 +6,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
   const form = byId("delivery-form");
   let setups = [];
   let orders = [];
-  let discordMessages = false;
+  let messages = { discord: false, email: false };
 
   /* Automatic delivery */
 
@@ -134,13 +134,15 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     try { await post("/api/admin/orders", body); await reload("order", done); } catch (error) { notice("order", error.message, true); control.disabled = false; }
   }
 
-  function describeLine(item) {
+  const messageName = (order) => (order.account_email ? "Email" : "Discord message");
+
+  function describeLine(order, item) {
     if (!item.delivered_at) return item.awaiting_stock ? "Waiting for keys. Add stock under Automatic delivery." : "Not delivered";
     const parts = [`Delivered ${shortDate(item.delivered_at)}`];
     if (item.keys.length) parts.push(plural(item.keys.length, "key"));
-    if (item.discord_state === "sent") parts.push("Sent on Discord");
-    if (item.discord_state === "failed") parts.push("Discord message failed");
-    if (item.discord_state === "sending") parts.push("Discord message not confirmed");
+    if (item.discord_state === "sent") parts.push(order.account_email ? "Sent by email" : "Sent on Discord");
+    if (item.discord_state === "failed") parts.push(`${messageName(order)} failed`);
+    if (item.discord_state === "sending") parts.push(`${messageName(order)} not confirmed`);
     return parts.join(" · ");
   }
 
@@ -148,7 +150,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     const line = el("li", "order-line");
     const main = el("div", "admin-row-main");
     main.append(el("strong", "", item.quantity > 1 ? `${item.title} × ${item.quantity}` : item.title));
-    if (order.state === "paid") main.append(el("small", "", describeLine(item)));
+    if (order.state === "paid") main.append(el("small", "", describeLine(order, item)));
     line.append(main);
     if (order.state !== "paid") return line;
     const actions = el("div", "admin-row-actions");
@@ -157,8 +159,8 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
       const send = button("Deliver now", "", () => act(send, { action: "automatic", itemId: item.id }, `${item.title} delivered.`), `Deliver ${item.title} automatically`);
       actions.append(send);
     }
-    if (discordMessages && order.discord_id && ["failed", "sending"].includes(item.discord_state)) {
-      const again = button("Message again", "secondary", () => act(again, { action: "message", itemId: item.id }, "Discord message sent."), `Send the Discord message for ${item.title} again`);
+    if ((order.account_email ? messages.email : messages.discord && order.discord_id) && ["failed", "sending"].includes(item.discord_state)) {
+      const again = button(order.account_email ? "Email again" : "Message again", "secondary", () => act(again, { action: "message", itemId: item.id }, `${messageName(order)} sent.`), `Send the ${order.account_email ? "email" : "Discord message"} for ${item.title} again`);
       actions.append(again);
     }
     const toggle = button(item.delivered_at ? "Edit" : "Deliver by hand", "secondary", () => {
@@ -177,7 +179,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     const head = el("div", "order-row-head");
     const main = el("div", "admin-row-main");
     main.append(el("strong", "", order.username || order.customer_email || "Customer not recorded"),
-      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username ? order.customer_email : ""].filter(Boolean).join(" · ")));
+      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : ""].filter(Boolean).join(" · ")));
     const tone = { paid: "on", failed: "error", pending: "warn" }[order.state] || "off";
     head.append(main, el("span", "admin-price", money(order.amount_cents, order.currency)),
       needsDelivery(order) ? pill("To deliver", "warn") : pill(order.state, tone));
@@ -198,10 +200,11 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   async function refresh() {
     const [delivery, recent] = await Promise.all([request("/api/admin/delivery"), request("/api/admin/orders")]);
-    setups = delivery.products; orders = recent.orders; discordMessages = recent.discordMessages;
-    byId("discord-state").textContent = discordMessages
-      ? "Discord messages are on. Customers also get their delivery as a direct message."
-      : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.";
+    setups = delivery.products; orders = recent.orders; messages = { discord: recent.discordMessages, email: recent.emailMessages };
+    byId("discord-state").textContent = [
+      messages.discord ? "Discord customers also get it as a direct message." : "Discord messages are off until the DISCORD_BOT_TOKEN secret is added in Cloudflare.",
+      messages.email ? "Email customers also get it by email." : "Email sign-in and order emails are off until the RESEND_API_KEY secret is added in Cloudflare.",
+    ].join(" ");
     renderSetups(); renderOrders();
   }
   return { refresh };

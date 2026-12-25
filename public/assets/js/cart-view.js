@@ -30,10 +30,8 @@ export async function loadStore() {
   ]);
   if (!catalog.ok) throw new Error("Catalog unavailable");
   const products = (await catalog.json()).categories.flatMap((category) => category.products);
-  return {
-    products: new Map(products.map((product) => [product.id, product])),
-    user: account.ok ? (await account.json()).user : null,
-  };
+  const { user = null, emailSignIn = false } = account.ok ? await account.json() : {};
+  return { products: new Map(products.map((product) => [product.id, product])), user, emailSignIn };
 }
 
 /** Each cart line with its product, and the reason it can't be bought, if there is one. */
@@ -71,12 +69,12 @@ export function lineTitle({ product, title }) {
 /** The checkout button with its error line, or a sign-in link. onSignedOut runs when the session has ended. */
 export function checkoutControls(store, lines, onSignedOut) {
   if (!store.user) {
-    const signIn = link("/api/auth/discord/start", "button", "Sign in to check out");
+    const signIn = link(store.emailSignIn ? "/account.html" : "/api/auth/discord/start", "button", "Sign in to check out");
     signIn.addEventListener("click", () => {
       // Sign-in always ends on the account page, which sends the customer back to the cart.
       try { sessionStorage.setItem("zvro-return-to-cart", "1"); } catch { /* They can open the cart themselves. */ }
     });
-    return [signIn, el("p", "cart-small", "Sign in with Discord so your order is saved to your profile. Your cart stays as it is.")];
+    return [signIn, el("p", "cart-small", `Sign in with Discord${store.emailSignIn ? " or email" : ""} so your order is saved to your profile. Your cart stays as it is.`)];
   }
   const ready = lines.every((line) => !line.problem);
   const alert = el("p", "cart-error");

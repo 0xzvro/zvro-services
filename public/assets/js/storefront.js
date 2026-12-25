@@ -281,8 +281,12 @@ async function hydrateSignIn() {
   try {
     const response = await fetch("/api/auth/me", { headers: { accept: "application/json" } });
     if (!response.ok) return;
-    const { user } = await response.json();
-    if (!user) return;
+    const { user, emailSignIn } = await response.json();
+    if (!user) {
+      // With two ways to sign in, the account page asks which one.
+      if (emailSignIn) links.forEach((link) => { link.href = "/account.html"; });
+      return;
+    }
     links.forEach((link) => {
       link.href = user.isAdmin ? "/admin/" : "/account.html";
       link.textContent = user.isAdmin ? "Dev page" : "My account";

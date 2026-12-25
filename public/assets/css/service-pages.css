@@ -96,6 +96,26 @@
 .account-facts dt { color: var(--color-text-soft); }
 .account-facts .is-mono { font-family: var(--font-mono); font-size: .9375rem; }
 .account-notice { max-width: 48ch; margin-top: var(--space-2); }
+
+/* Sign-in choices */
+.sign-in { max-width: 26rem; margin-top: var(--space-6); }
+.sign-in > .button, .sign-in-form .button { width: 100%; }
+.sign-in-or { display: flex; align-items: center; gap: var(--space-4); margin-block: var(--space-5); font-size: var(--text-sm); }
+.sign-in-or::before, .sign-in-or::after { content: ""; flex: 1; border-top: var(--border-strong); }
+.sign-in-form { display: grid; gap: var(--space-2); }
+.sign-in-form label { font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.sign-in-form .button { margin-top: var(--space-2); }
+.sign-in-form .service-error { font-size: var(--text-sm); }
+.sign-in-form .service-error:empty { display: none; }
+.sign-in-hint { font-size: var(--text-sm); }
+.sign-in-hint strong { color: var(--color-text); font-weight: var(--weight-medium); }
+.sign-in-form.is-code .input { min-height: 3.5rem; font-family: var(--font-mono); font-size: var(--text-xl); letter-spacing: .2em; }
+.sign-in-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); margin-top: var(--space-2); }
+.sign-in-link { min-height: var(--control-height); color: var(--color-text-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: .3em; }
+.sign-in-link:hover { color: var(--color-text); }
+.sign-in-link:disabled { color: var(--color-text-muted); text-decoration: none; }
+.sign-in-note { max-width: 48ch; margin-top: var(--space-5); font-size: var(--text-sm); }
+
 .account-side { display: grid; gap: 2.25rem; }
 .account-side h2 { font-size: var(--text-lg); }
 .account-side p { margin-top: var(--space-1); }
