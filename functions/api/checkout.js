@@ -1,6 +1,6 @@
 import { coinsOnSale } from "../_chains.js";
 import { MAX_OPEN, openCount, startPayment, unitsFor } from "../_crypto.js";
-import { canBuy, error, getUser, json, nowIso, sameOrigin, siteUrl, text } from "../_shared.js";
+import { canBuy, cardReady, error, getUser, json, nowIso, sameOrigin, siteUrl, text } from "../_shared.js";
 
 const MAX_LINES = 20;
 const MAX_QUANTITY = 10;
@@ -53,7 +53,7 @@ export async function onRequestPost({ request, env }) {
   let body;
   try { body = await request.json(); } catch { return error("Your cart could not be read. Please try again."); }
   const coin = text(body?.coin, 10);
-  if (coin ? !coinsOnSale(env).includes(coin) : !env.STRIPE_SECRET_KEY) return error("This way to pay is not available right now. Please choose another.", 503);
+  if (coin ? !coinsOnSale(env).includes(coin) : !cardReady(env)) return error("This way to pay is not available right now. Please choose another.", 503);
   const quantities = readItems(body);
   if (!quantities) return error("Choose valid products and quantities.");
 

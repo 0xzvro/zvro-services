@@ -14,6 +14,8 @@ ADMIN_SESSION_TTL_SECONDS = "3600"
 EMAIL_FROM = "Zvro Services <noreply@mail.zvroservices.ink>"
 # Sign-in codes per day. Resend's free plan sends 100 emails a day, so this leaves 20 for orders.
 EMAIL_DAILY_CODES = "80"
+# "on" offers Stripe at checkout, once STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are both set. "off" hides it.
+CARD_PAYMENTS = "off"
 # The store's public receiving addresses. Crypto payments go straight to them. An empty one turns that coin off.
 CRYPTO_BTC_ADDRESS = "bc1q05z6kwew4c8hnzmj5ga74j5tx39c5kv2u3lmgn"
 CRYPTO_SOL_ADDRESS = "FQu5xcYhV2cPkrp8W6buURRc8hHW2rimLDPZ3XWBfQ85"
