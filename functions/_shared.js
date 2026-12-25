@@ -102,6 +102,11 @@ export async function requireAdmin(request, env) {
   return { user };
 }
 
+/** Card payments need both secrets: without the webhook one, a customer could pay and never get the order. */
+export function cardReady(env) {
+  return env.CARD_PAYMENTS === "on" && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+}
+
 export function mediaUrl(key) {
   return key ? `/api/media/${encodeURIComponent(key)}` : "";
 }

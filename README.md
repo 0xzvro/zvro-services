@@ -251,7 +251,7 @@ Email login is off, and hidden, until the `RESEND_API_KEY` secret exists. `/api/
 
 ### Checkout and webhook
 
-A product can be checked out only if it is active, its category is active, its price is above zero, and the Stripe secret is configured. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
+A product can be checked out only if it is active, its category is active, and its price is above zero. Stripe is offered only when `CARD_PAYMENTS` is `"on"` in `wrangler.toml` and both Stripe secrets are set. It is off now, at the owner’s request, so checkout is crypto only. `POST /api/checkout` takes the cart, records a pending order for the signed-in customer, and creates a Stripe Checkout Session. Stripe webhook events update order state to paid or failed.
 
 When an order is paid, `functions/_delivery.js` gives each product its keys and download in one transaction. Repeated events change nothing. If there are not enough keys, the order waits, and adding keys on the Dev page delivers waiting orders oldest first. Products with no keys, file or link are delivered by hand. If the `DISCORD_BOT_TOKEN` secret is set, the customer also gets a direct message if they have Discord, and an email if they have an email and `RESEND_API_KEY` is set. If neither arrives, the Dev page shows it and the profile still has everything.
 
