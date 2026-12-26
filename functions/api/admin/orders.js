@@ -1,3 +1,4 @@
+import { setRefunded } from "../../_balance.js";
 import { IS_AUTOMATIC, deliverItem, messageCustomer, retryKeygen, withDelivery } from "../../_delivery.js";
 import { COINS, coinsOnSale, formatUnits } from "../../_chains.js";
 import { checkPayments, confirmPaid, paymentView } from "../../_crypto.js";
@@ -15,7 +16,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const search = text(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const orders = await env.DB.prepare(
       `SELECT orders.id, orders.discord_id, users.username, COALESCE(email_logins.email, users.email) AS account_email, orders.customer_email, orders.amount_cents, orders.currency,
-              orders.state, orders.created_at
+              orders.state, orders.created_at, orders.kind, orders.stripe_session_id LIKE 'balance:%' AS from_balance
          FROM orders LEFT JOIN users ON users.discord_id = orders.discord_id
          LEFT JOIN email_logins ON email_logins.user_id = orders.discord_id
         WHERE ?1 = '' OR instr(orders.id, ?1) = 1 OR instr(lower(COALESCE(users.username, '')), ?1) > 0
@@ -32,9 +33,10 @@ export async function onRequestGet({ request, env, waitUntil }) {
     ).bind(ids),
     env.DB.prepare("SELECT * FROM crypto_payments WHERE order_id IN (SELECT value FROM json_each(?))").bind(ids),
     env.DB.prepare("SELECT coin, txid, amount_units, block_time FROM crypto_transactions WHERE order_id IS NULL AND dismissed = 0 AND amount_units > 0 ORDER BY block_time DESC LIMIT 100"),
+    // Money added to a balance counts as a sale when it is spent, so it isn't counted twice.
     env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM orders WHERE state = 'paid' AND created_at > ?1) AS sales,
-              (SELECT COALESCE(SUM(amount_cents), 0) FROM orders WHERE state = 'paid' AND currency = 'usd' AND created_at > ?1) AS cents,
+      `SELECT (SELECT COUNT(*) FROM orders WHERE state = 'paid' AND kind = 'purchase' AND created_at > ?1) AS sales,
+              (SELECT COALESCE(SUM(amount_cents), 0) FROM orders WHERE state = 'paid' AND kind = 'purchase' AND currency = 'usd' AND created_at > ?1) AS cents,
               (SELECT COUNT(*) FROM orders WHERE state = 'paid'
                 AND EXISTS (SELECT 1 FROM order_items WHERE order_id = orders.id AND delivered_at IS NULL)) AS to_deliver`
     ).bind(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()),
@@ -66,7 +68,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
  * { action: "automatic", itemId }                 delivers from the product's keys and its file or link
  * { action: "message", itemId }                   sends the order's Discord message or email again
  * { action: "paid", orderId }                     confirms a crypto payment the store could not match
- * { action: "refunded", orderId, undo }          records a refund the owner made, or takes that back. Keygen keys go off or on with it
+ * { action: "refunded", orderId, undo }          records a refund the owner made, or takes that back. Keygen keys go off or on with it, and money from or on a balance moves back
  * { action: "dismiss", coin, txid }               hides money that belongs to no order
  */
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -86,10 +88,11 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return json({ ok: true });
   }
   if (body.action === "refunded") {
-    const [from, to] = bool(body.undo) ? ["refunded", "paid"] : ["paid", "refunded"];
-    const changed = await env.DB.prepare("UPDATE orders SET state = ?, updated_at = ? WHERE id = ? AND state = ?")
-      .bind(to, nowIso(), text(body.orderId, 80), from).run();
-    if (changed.meta.changes) return json({ ok: true, keysChanged: await setKeysActive(env, text(body.orderId, 80), to === "paid") });
+    const orderId = text(body.orderId, 80);
+    const undo = bool(body.undo);
+    const outcome = await setRefunded(env, orderId, undo);
+    if (outcome === "ok") return json({ ok: true, keysChanged: await setKeysActive(env, orderId, undo) });
+    if (outcome === "spent") return error("The customer has already spent this money from their balance, so it can’t be taken off. Nothing was changed.", 409);
     return error("This order has changed. Reload the page and look again.", 409);
   }
   if (body.action === "dismiss") {

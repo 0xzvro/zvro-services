@@ -1,3 +1,4 @@
+import { showBalance } from "./balance.js";
 import { showOrders } from "./orders.js";
 import { emailSteps, signInPanel } from "./sign-in.js";
 
@@ -114,13 +115,13 @@ function loginMethods(user, emailSignIn) {
     discord = loginRow("Discord", "Not connected", connect);
   } else {
     discord = loginRow("Discord", user.username, both && (user.method === "discord" ? inUse()
-      : removeControl("discord", "Discord will stop opening this account. Your orders stay here, and you’ll sign in with your email. Signing in with Discord later starts a new, empty account.")));
+      : removeControl("discord", "Discord will stop opening this account. Your orders and balance stay here, and you’ll sign in with your email. Signing in with Discord later starts a new, empty account.")));
   }
 
   let email;
   if (user.email) {
     email = loginRow("Email", user.email, both && (user.method === "email" ? inUse()
-      : removeControl("email", "This email will stop opening this account. Your orders stay here, and you’ll sign in with Discord. Signing in with the email later starts a new, empty account.")));
+      : removeControl("email", "This email will stop opening this account. Your orders and balance stay here, and you’ll sign in with Discord. Signing in with the email later starts a new, empty account.")));
   } else if (emailSignIn) {
     const add = button("button secondary small", "Add", () => openBelow(add.closest("li"), add, (close) => [
       emailSteps({
@@ -198,6 +199,13 @@ function takeDownload() {
   } catch { return ""; }
 }
 
+/** Says that an order was paid from the balance, after the cart sends the customer here. */
+function takePaid() {
+  if (!new URLSearchParams(location.search).has("paid")) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  document.querySelector("#account-paid").textContent = "Paid from your balance. Your new order is first in the list.";
+}
+
 /** Reads and clears the result that a trip to Discord leaves in the address. */
 function takeLinkResult() {
   const result = LINK_RESULTS[new URLSearchParams(location.search).get("link")] || "";
@@ -222,7 +230,11 @@ async function load(message = "") {
       // The cart asked for this sign-in, so carry on there.
       if (takeReturnToCart() && !download) { location.replace("/cart"); return; }
       showUser(user, emailSignIn);
-      void showOrders(document.querySelector("#account-orders"));
+      const balance = document.querySelector("#balance");
+      const orders = document.querySelector("#account-orders");
+      await Promise.all([showBalance(balance), showOrders(orders)]);
+      // Both were hidden when the browser looked for the part of the page that the link points at.
+      [balance, orders].find((section) => `#${section.id}` === location.hash)?.scrollIntoView();
     } else if (emailSignIn) {
       lede.textContent = wantsDownload() ? "Sign in to get your download." : "Sign in to see your orders, keys and downloads.";
       card.replaceChildren(...signInPanel(() => void load()));
@@ -262,4 +274,5 @@ logout.addEventListener("click", async () => {
   }
 });
 
+takePaid();
 void load(keepDownload() || takeLinkResult());

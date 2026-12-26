@@ -1,16 +1,17 @@
 import { LICENSES } from "../../../public/assets/js/licenses.js";
+import { BALANCE_PRODUCT } from "../../_balance.js";
 import { bool, categoryView, error, json, licensePrices, mediaUrl, nowIso, productView, requireAdmin, sameOrigin, slugify, STATUSES, text } from "../../_shared.js";
 
 export async function onRequestGet({ request, env }) {
   const auth = await requireAdmin(request, env);
   if (auth.response) return auth.response;
   const [categories, products, prices] = await Promise.all([
-    env.DB.prepare("SELECT * FROM categories ORDER BY sort_order, title").all(),
+    env.DB.prepare("SELECT * FROM categories WHERE id <> ? ORDER BY sort_order, title").bind(BALANCE_PRODUCT).all(),
     env.DB.prepare(
       `SELECT products.*, categories.default_image
          FROM products JOIN categories ON categories.id = products.category_id
-        ORDER BY products.sort_order, products.title`
-    ).all(),
+        WHERE products.id <> ? ORDER BY products.sort_order, products.title`
+    ).bind(BALANCE_PRODUCT).all(),
     licensePrices(env),
   ]);
   return json({

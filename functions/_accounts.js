@@ -38,7 +38,7 @@ export async function accountForEmail(env, email) {
 
 /**
  * Lets a proven address open a Discord account. Only call this once the customer has proven both.
- * If the address has an email-only account, its orders move over and that account ends.
+ * If the address has an email-only account, its orders and balance move over and that account ends.
  * Returns { ok, moved } or { ok: false, reason }: "has-email" when the Discord account has another
  * address, "taken" when the address belongs to another Discord account.
  */
@@ -52,10 +52,11 @@ export async function linkEmail(env, discordId, email) {
     await env.DB.prepare("INSERT INTO email_logins (email, user_id, created_at) VALUES (?, ?, ?)").bind(email, discordId, timestamp).run();
     return { ok: true, moved: 0 };
   }
-  // One transaction: either everything moves or nothing does. The orders and the address have to
+  // One transaction: either everything moves or nothing does. The orders, the balance and the address have to
   // move first, because deleting a user clears its orders' customer and removes its address and sessions.
   const [orders] = await env.DB.batch([
     env.DB.prepare("UPDATE orders SET discord_id = ? WHERE discord_id = ?").bind(discordId, owner),
+    env.DB.prepare("UPDATE balance_entries SET user_id = ? WHERE user_id = ?").bind(discordId, owner),
     env.DB.prepare("UPDATE email_logins SET user_id = ? WHERE user_id = ?").bind(discordId, owner),
     env.DB.prepare("DELETE FROM users WHERE discord_id = ?").bind(owner),
   ]);
@@ -70,12 +71,13 @@ export async function removeEmail(env, discordId) {
   ]);
 }
 
-/** Discord stops opening the account. Its orders and email sessions carry on under a new email-only account. */
+/** Discord stops opening the account. Its orders, balance and email sessions carry on under a new email-only account. */
 export async function removeDiscord(env, discordId, email) {
   const userId = `email:${crypto.randomUUID()}`;
   await env.DB.batch([
     newEmailUser(env, userId, email, nowIso()),
     env.DB.prepare("UPDATE orders SET discord_id = ? WHERE discord_id = ?").bind(userId, discordId),
+    env.DB.prepare("UPDATE balance_entries SET user_id = ? WHERE user_id = ?").bind(userId, discordId),
     env.DB.prepare("UPDATE email_logins SET user_id = ? WHERE user_id = ?").bind(userId, discordId),
     env.DB.prepare("UPDATE sessions SET discord_id = ? WHERE discord_id = ? AND method = 'email'").bind(userId, discordId),
     env.DB.prepare("DELETE FROM users WHERE discord_id = ?").bind(discordId),

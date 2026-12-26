@@ -28,6 +28,7 @@
         <a href="#service-status">Service status <span data-count="status"></span></a>
         <a href="#delivery">Delivery <span data-count="delivery"></span></a>
         <a href="#orders">Orders <span data-count="order"></span></a>
+        <a href="#balances">Balances <span data-count="balance"></span></a>
       </nav>
       <div class="admin-panels">
       <section class="admin-panel" id="overview" aria-labelledby="overview-title">
@@ -162,10 +163,20 @@
         <p class="admin-message" data-notice="order" role="status"></p>
         <div class="order-unmatched" id="unmatched" hidden>
           <h3>Crypto that matched no order</h3>
-          <p class="admin-hint">Usually a customer sent a different amount than their order asked for. Find their order below and mark it as paid, or refund them from your wallet. Then dismiss the payment here.</p>
+          <p class="admin-hint">Usually a customer sent a different amount than their order asked for. Find their order below and mark it as paid, add the money to their balance, or refund them from your wallet. Then dismiss the payment here.</p>
           <div class="admin-list" id="unmatched-list"></div>
         </div>
         <div class="admin-list" id="order-list"><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div></div>
+      </section>
+      <section class="admin-panel" id="balances" aria-labelledby="balances-title">
+        <div class="admin-toolbar"><h2 id="balances-title">Balances</h2><p class="admin-price" id="balance-held"></p></div>
+        <p class="admin-hint">Money customers added and haven’t spent yet. It counts as a sale once they buy something with it.</p>
+        <form class="order-search" id="balance-search" role="search">
+          <input class="input" name="q" type="search" maxlength="100" placeholder="Name, email or Discord ID" aria-label="Search customers" autocapitalize="none" spellcheck="false">
+          <button class="page-button secondary" type="submit">Search</button>
+        </form>
+        <p class="admin-message" data-notice="balance" role="status"></p>
+        <div class="admin-list" id="balance-list"><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div></div>
       </section>
       </div>
     </div>

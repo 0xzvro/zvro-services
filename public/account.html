@@ -25,8 +25,13 @@
     <section class="service-panel" id="account-card" aria-label="Account details" aria-busy="true">
       <div class="account-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
     </section>
+    <section class="account-balance" id="balance" aria-labelledby="balance-title" hidden>
+      <h2 id="balance-title">Your balance</h2>
+      <div class="service-panel" id="balance-content"><div class="service-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span></div></div>
+    </section>
     <section class="account-orders" id="account-orders" aria-labelledby="account-orders-title" hidden>
       <h2 id="account-orders-title">Your orders</h2>
+      <p class="account-paid" id="account-paid" role="status"></p>
       <div id="account-orders-list"><div class="service-skeleton" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span></div></div>
     </section>
     </div>

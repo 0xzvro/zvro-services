@@ -1,6 +1,7 @@
+import { creditTopUp } from "./_balance.js";
 import { COINS, coinAddress, dollarPrice, formatUnits } from "./_chains.js";
 import { deliverOrder, messageCustomer } from "./_delivery.js";
-import { nowIso } from "./_shared.js";
+import { error, json, nowIso } from "./_shared.js";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -9,26 +10,26 @@ const QUOTE_MINUTES = 60;
 const AMOUNT_RESERVED = 3 * DAY;
 // A Bitcoin payment with a low fee can wait this long for its first confirmation.
 const UNCONFIRMED_LIMIT = 14 * DAY;
-export const MAX_OPEN = 10;
+const MAX_OPEN = 10;
 
 const isoIn = (milliseconds) => new Date(Date.now() + milliseconds).toISOString();
 const WAITING = "crypto_payments JOIN orders ON orders.id = crypto_payments.order_id WHERE orders.state = 'pending'";
 
 /** How many amounts the customer could still pay right now. */
-export async function openCount(env, userId) {
+async function openCount(env, userId) {
   const row = await env.DB.prepare(`SELECT COUNT(*) AS open FROM ${WAITING} AND orders.discord_id = ? AND accept_until > ?`)
     .bind(userId, nowIso()).first();
   return Number(row.open);
 }
 
 /** The price in the coin's smallest unit, rounded up to a whole step. */
-export async function unitsFor(coin, cents) {
+async function unitsFor(coin, cents) {
   const { decimals, step } = COINS[coin];
   return Math.ceil(((cents / 100 / (await dollarPrice(coin))) * 10 ** decimals) / step) * step;
 }
 
 /** Saves what the customer has to send for an order that is already stored. False when no free amount was found. */
-export async function startPayment(env, orderId, coin, units) {
+async function startPayment(env, orderId, coin, units) {
   const { step, slots, acceptMinutes } = COINS[coin];
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const amount = units + step * (1 + (crypto.getRandomValues(new Uint32Array(1))[0] % slots));
@@ -42,6 +43,25 @@ export async function startPayment(env, orderId, coin, units) {
   return false;
 }
 
+/**
+ * Saves an order with the statements it is given, asks for its payment in crypto, and answers with the
+ * payment page. cents is the price in US dollars.
+ */
+export async function startCryptoOrder(env, { orderId, userId, coin, cents, statements }) {
+  if ((await openCount(env, userId)) >= MAX_OPEN) {
+    return error("You have several crypto payments waiting. Finish one from your profile, or try again later.", 429);
+  }
+  let units;
+  try { units = await unitsFor(coin, cents); } catch { return error("The current crypto price could not be loaded. Please try again in a minute.", 502); }
+  await env.DB.batch(statements);
+  if (!(await startPayment(env, orderId, coin, units))) {
+    await env.DB.prepare("UPDATE orders SET state = 'failed', updated_at = ? WHERE id = ?").bind(nowIso(), orderId).run();
+    return error("Too many people are paying this way right now. Try another coin.", 409);
+  }
+  return json({ url: `/checkout/crypto?order=${orderId}` });
+}
+
+/** Hands out what a paid order holds. A top-up holds no products, and its money is added when it is marked as paid. */
 export async function deliver(env, request, waitUntil, orderId) {
   await deliverOrder(env, orderId);
   waitUntil(messageCustomer(env, request, orderId));
@@ -49,8 +69,11 @@ export async function deliver(env, request, waitUntil, orderId) {
 
 /** An admin confirms a payment the store could not match itself. */
 export async function confirmPaid(env, request, waitUntil, orderId, txid) {
-  await env.DB.prepare("UPDATE orders SET state = 'paid', payment_intent_id = ?, updated_at = ? WHERE id = ? AND state IN ('pending', 'failed')")
-    .bind(txid, nowIso(), orderId).run();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE orders SET state = 'paid', payment_intent_id = ?, updated_at = ? WHERE id = ? AND state IN ('pending', 'failed')")
+      .bind(txid, nowIso(), orderId),
+    creditTopUp(env, orderId),
+  ]);
   await deliver(env, request, waitUntil, orderId);
 }
 
@@ -78,6 +101,7 @@ async function recordPayment(env, coin, payment, open) {
       `UPDATE orders SET state = 'paid', payment_intent_id = ?1, updated_at = ?3
         WHERE state = 'pending' AND id = (SELECT order_id FROM crypto_transactions WHERE coin = ?2 AND txid = ?1)`
     ).bind(payment.txid, coin, timestamp),
+    creditTopUp(env, orderId),
   ]);
   return saved.results[0]?.order_id;
 }

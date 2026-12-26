@@ -6,7 +6,7 @@ import { LICENSES } from "./licenses.js";
 const byId = (id) => document.getElementById(id);
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-export function createOrderPanels({ el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction }) {
+export function createOrderPanels({ balanceChanged, el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction }) {
   const form = byId("delivery-form");
   let setups = [];
   let keygen = { ready: false, problem: "" };
@@ -249,7 +249,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
 
   async function act(control, body, done) {
     control.disabled = true;
-    try { const result = await post("/api/admin/orders", body); await reload("order", typeof done === "function" ? done(result) : done); } catch (error) { notice("order", error.message, true); control.disabled = false; }
+    try { const result = await post("/api/admin/orders", body); await reload("order", typeof done === "function" ? done(result) : done); void balanceChanged().catch(() => {}); } catch (error) { notice("order", error.message, true); control.disabled = false; }
   }
 
   const hasDiscord = (order) => Boolean(order.discord_id) && !order.discord_id.startsWith("email:");
@@ -329,17 +329,19 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     const head = el("div", "order-row-head");
     const main = el("div", "admin-row-main");
     main.append(el("strong", "", order.username || order.customer_email || "Customer not recorded"),
-      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : "", order.crypto?.amount].filter(Boolean).join(" · ")));
+      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : "", order.kind === "topup" ? "Money added to balance" : "", order.from_balance ? "Paid from balance" : "", order.crypto?.amount].filter(Boolean).join(" · ")));
     if (order.crypto?.transactionUrl) main.append(transactionLink(order.crypto.transactionUrl));
+    const topUp = order.kind === "topup";
     const tone = { paid: "on", failed: "error", pending: "warn" }[order.state] || "off";
     head.append(main, el("span", "admin-price", money(order.amount_cents, order.currency)),
       needsDelivery(order) ? pill("To deliver", "warn") : pill(order.state, tone));
     const lines = el("ul", "order-lines");
     lines.append(...order.items.map((item) => orderLine(order, item)));
-    row.append(head, lines);
+    row.append(head);
+    if (order.items.length) row.append(lines);
     if (order.crypto && ["pending", "failed"].includes(order.state)) {
       const paid = button("Mark as paid", "secondary", async () => {
-        if (!(await confirmAction("Mark this order as paid?", `Check your wallet first. The order asked for ${order.crypto.amount}. The customer gets their product right away.`, "Mark as paid"))) return;
+        if (!(await confirmAction("Mark this order as paid?", `Check your wallet first. The order asked for ${order.crypto.amount}. ${topUp ? "The money is added to the customer’s balance" : "The customer gets their product"} right away.`, "Mark as paid"))) return;
         await act(paid, { action: "paid", orderId: order.id }, "Order marked as paid.");
       }, `Mark order ${order.id.slice(0, 8)} as paid`);
       row.append(el("div", "order-crypto"));
@@ -348,7 +350,7 @@ export function createOrderPanels({ el, button, pill, empty, money, shortDate, r
     if (["paid", "refunded"].includes(order.state)) {
       const undo = order.state === "refunded";
       const refund = button(undo ? "Undo refund" : "Mark as refunded", "secondary", async () => {
-        if (!undo && !(await confirmAction("Mark this order as refunded?", "This doesn’t send any money, so refund the customer first. Their key and download disappear from their account. Keys made by Keygen are turned off too. A key from a pasted list keeps working until you cancel it where it was made.", "Mark as refunded"))) return;
+        if (!undo && !(await confirmAction("Mark this order as refunded?", topUp ? "This takes the money off the customer’s balance. It doesn’t send any crypto, so refund them from your wallet too." : `${order.from_balance ? "The money goes back to the customer’s balance." : "This doesn’t send any money, so refund the customer first."} Their key and download disappear from their account. Keys made by Keygen are turned off too. A key from a pasted list keeps working until you cancel it where it was made.`, "Mark as refunded"))) return;
         await act(refund, { action: "refunded", orderId: order.id, undo }, ({ keysChanged }) => `${undo ? "The order counts as paid again." : "Order marked as refunded."}${keysChanged ? "" : ` Keygen didn’t confirm that its key is ${undo ? "on" : "off"}, so check it there.`}`);
       }, `${undo ? "Undo the refund of" : "Mark as refunded:"} order ${order.id.slice(0, 8)}`);
       row.append(el("div", "order-crypto"));

@@ -26,6 +26,8 @@ function say(title, text, actions = []) {
   }));
 }
 
+const arrives = () => (order.topUp ? "The money shows up on your balance." : "Your order arrives on your profile.");
+
 function showDetails() {
   if (shown) return;
   shown = true;
@@ -36,6 +38,7 @@ function showDetails() {
   byId("crypto-amount").textContent = `${order.amount} ${order.symbol}`;
   byId("crypto-address").textContent = order.address;
   byId("crypto-network").textContent = order.network;
+  if (order.topUp) byId("crypto-total-name").textContent = "Added to your balance";
   byId("crypto-total").textContent = money(order.amountCents, order.currency);
   byId("crypto-network-note").textContent = {
     btc: "Send Bitcoin on the Bitcoin network. Lightning and wrapped Bitcoin won’t arrive.",
@@ -46,30 +49,30 @@ function showDetails() {
   byId("crypto-speed").textContent = `${{
     btc: "Bitcoin needs one confirmation, usually 10 to 60 minutes.",
     sol: "This usually takes a minute or two.",
-  }[order.coin] || "This usually takes about 5 minutes."} You can close this page. Your order arrives on your profile.`;
+  }[order.coin] || "This usually takes about 5 minutes."} You can close this page. ${arrives()}`;
 }
 
 function draw() {
-  const orders = ["See your orders", "/account#account-orders"];
-  const cart = ["Back to your cart", "/cart"];
+  const orders = order.topUp ? ["See your balance", "/account#balance"] : ["See your orders", "/account#account-orders"];
+  const cart = order.topUp ? orders : ["Back to your cart", "/cart"];
   const left = Date.parse(order.quoteUntil) - Date.now();
   const paying = order.state === "pending" && !order.transactionUrl && left > 0;
   if (paying) showDetails();
   byId("crypto-payment").hidden = !paying;
   if (order.state === "paid") {
-    say("Payment received.", order.delivered ? "Your order is ready on your profile." : "We’re getting your order ready. It will show up on your profile.", [orders, ["View transaction", order.transactionUrl]].filter(([, href]) => href));
+    say("Payment received.", order.topUp ? `${money(order.amountCents, order.currency)} was added to your balance.` : order.delivered ? "Your order is ready on your profile." : "We’re getting your order ready. It will show up on your profile.", [orders, ["View transaction", order.transactionUrl]].filter(([, href]) => href));
   } else if (order.state === "refunded") {
-    say("This order was refunded.", "Message us in Discord if you have a question about it.", [orders]);
+    say(order.topUp ? "This payment was refunded." : "This order was refunded.", "Message us in Discord if you have a question about it.", [orders]);
   } else if (order.state === "failed") {
-    say("This payment has ended.", "No payment arrived in time. If you did send one, message us in Discord with your order number and we’ll sort it out.", [cart, ["Open Discord", DISCORD]]);
+    say("This payment has ended.", `No payment arrived in time. If you did send one, message us in Discord with the number ${order.id.slice(0, 8)} and we’ll sort it out.`, [cart, ["Open Discord", DISCORD]]);
   } else if (order.transactionUrl) {
-    say("We can see your payment.", `It’s waiting to be confirmed, which usually takes ${order.coin === "btc" ? "10 to 60" : "about 5"} minutes. You can close this page. Your order arrives on your profile.`, [["View transaction", order.transactionUrl], orders]);
+    say("We can see your payment.", `It’s waiting to be confirmed, which usually takes ${order.coin === "btc" ? "10 to 60" : "about 5"} minutes. You can close this page. ${arrives()}`, [["View transaction", order.transactionUrl], orders]);
   } else if (paying) {
     const minutes = Math.floor(left / 60_000);
     byId("crypto-time").textContent = `${minutes}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
     say(`Pay with ${order.name}`, "Send the payment from your wallet. This page updates by itself when it arrives.", order.link === order.address ? [cart] : [["Open in your wallet app", order.link], cart]);
   } else {
-    say("This price has ended.", "Don’t send a payment for it now. Check out again for a new amount. If you already sent it, keep this page open and we’ll keep looking.", [cart, orders]);
+    say("This price has ended.", "Don’t send a payment for it now. Start again for a new amount. If you already sent it, keep this page open and we’ll keep looking.", order.topUp ? [orders] : [cart, orders]);
   }
 }
 
@@ -89,7 +92,7 @@ async function follow() {
     }
     if (!response.ok) throw new Error(`Payment request failed: ${response.status}`);
     order = await response.json();
-    if (order.state === "paid" || order.transactionUrl) removePurchased();
+    if (!order.topUp && (order.state === "paid" || order.transactionUrl)) removePurchased();
     draw();
     if (order.state === "failed" || order.state === "refunded" || (order.state === "paid" && order.delivered)) return;
   } catch {
