@@ -303,8 +303,8 @@ async function hydrateSignIn() {
       return;
     }
     links.forEach((link) => {
-      link.href = user.isAdmin ? "/admin/" : "/account";
-      link.textContent = user.isAdmin ? "Dev page" : "My account";
+      link.href = "/account"; // Admins open the Dev page from there.
+      link.textContent = "My account";
       link.setAttribute("aria-label", `${link.textContent} for ${user.username}`);
     });
   } catch {
