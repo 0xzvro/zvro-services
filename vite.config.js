@@ -60,8 +60,9 @@ const sharedHead = {
   transformIndexHtml: {
     order: "pre",
     handler: (html, { path }) => {
-      const title = html.match(/<title>(.*?)<\/title>/)[1].replace(/ — Zvro Services$/, "");
-      const description = html.match(/<meta name="description" content="(.*?)">/)?.[1];
+      // The home page is shared with its headline and paragraph, other pages with their title and description.
+      const title = (html.match(/id="hero-title">(.*?)</) || html.match(/<title>(.*?)<\/title>/))[1].replace(/ — Zvro Services$/, "");
+      const description = (html.match(/class="hero-lede">(.*?)</) || html.match(/<meta name="description" content="(.*?)">/))?.[1];
       const tags = [head("link", { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: "/assets/fonts/gyByhwUxId8gMEwcGFU.woff2" })];
       // Asks for the products before the scripts have loaded.
       if (/catalog\.css/.test(html) && !path.startsWith("/admin/")) tags.push(head("link", { rel: "preload", as: "fetch", crossorigin: "", href: "/api/catalog" }));

@@ -15,7 +15,7 @@ const isLong = (title) => title.length > 36 || /\S{10,}/.test(title);
 // Limits match functions/api/admin/home.js.
 const FIELDS = { title: ["Headline", 80], lede: ["Paragraph", 300], buttonLabel: ["Button text", 30] };
 
-export function createHomeEditor({ request, post, remove, show, confirmAction, checkFile, previewUpload }) {
+export function createHomeEditor({ request, post, remove, show, confirmAction, checkFile, previewUpload, onSaved }) {
   const byId = (id) => document.getElementById(id);
   const panel = byId("home-page"); const picture = byId("home-picture"); const input = byId("home-image");
   const message = byId("home-message"); const save = byId("home-save"); const undo = byId("home-undo");
@@ -86,7 +86,7 @@ export function createHomeEditor({ request, post, remove, show, confirmAction, c
 
   async function run(label, action, done) {
     busy = true; update(); show(message, label);
-    try { saved = (await action()).hero; render(); show(message, done); } catch (error) { show(message, error.message, true); } finally { busy = false; update(); }
+    try { saved = (await action()).hero; render(); show(message, done); onSaved(current()); } catch (error) { show(message, error.message, true); } finally { busy = false; update(); }
   }
   /** Stored with the picture so the home page can reserve its space while it loads. */
   async function measure(url) {
@@ -116,7 +116,7 @@ export function createHomeEditor({ request, post, remove, show, confirmAction, c
 
   // Loads on its own, so a problem here never takes the rest of the Dev page down.
   async function load() {
-    try { saved = (await request("/api/admin/home")).hero; render(); panel.querySelector(".home-editor").hidden = false; } catch (error) { show(message, error.message, true); }
+    try { saved = (await request("/api/admin/home")).hero; render(); panel.querySelector(".home-editor").hidden = false; onSaved(current()); } catch (error) { show(message, error.message, true); }
   }
   return { load };
 }
