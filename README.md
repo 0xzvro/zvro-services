@@ -134,7 +134,7 @@ The header and footer are written once, in `public/partials/`. `vite.config.js` 
 - Store and Status links. Categories are reached from the home page and the footer.
 - A cart button, which opens a small cart panel.
 - The Discord icon button to the invite.
-- A sign-in link to `/api/auth/discord/start`, or to the account page when email sign-in is on. It changes to an account or Dev page link when `/api/auth/me` returns a user.
+- A sign-in link to `/api/auth/discord/start`, or to the account page when email sign-in is on. It changes to a "My account" link when `/api/auth/me` returns a user. Admins open the Dev page from their account page.
 
 Below 680px the links move into a menu, run by `public/assets/js/shell.js`. The footer links to the categories, status, and Discord.
 
