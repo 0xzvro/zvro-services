@@ -85,7 +85,7 @@ File: `public/status.html`
 
 This is the public status page, not an admin-only view. It displays an overall status banner, individual service components, recent incident/update history, and a last-updated indication. Data comes from `/api/status`. Its empty/setup and loading states should remain clear and styled; do not show browser-default white controls or unreadable pale text on the dark background.
 
-Service states are `operational`, `updating`, `down`, `maintenance`, and `limited`, plus `unknown` until one is set. Products use the same five. Incident states are `investigating`, `identified`, `monitoring`, and `resolved`. The seeded components are Storefront, Checkout, and Discord sign-in. Admin can change component names, state, notes, and incident updates.
+Service states are `operational`, `updating`, `down`, `maintenance`, and `limited`, plus `unknown` until one is set. Products use the same five. A product that is `down` or in `maintenance` can't be bought (`saleBlock` in `public/assets/js/statuses.js`, which checkout also uses); an order placed before that is still delivered. Incident states are `investigating`, `identified`, `monitoring`, and `resolved`. The seeded components are Storefront, Checkout, and Discord sign-in. Admin can change component names, state, notes, and incident updates.
 
 ### `/account` — signed-in customer account
 

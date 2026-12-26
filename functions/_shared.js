@@ -1,4 +1,5 @@
 import { LICENSES } from "../public/assets/js/licenses.js";
+import { saleBlock } from "../public/assets/js/statuses.js";
 import { adminSeconds, botConfirmsAdmin } from "./_roles.js";
 
 export function json(data, status = 200, headers = {}) {
@@ -154,9 +155,9 @@ export function overallStatus(states) {
   return worst;
 }
 
-/** Products that are down can't be bought. Every other status stays on sale. */
+/** Products that are down or in maintenance can't be bought. Every other status stays on sale. */
 export function canBuy(product) {
-  return statusOf(product.status, "operational") !== "down";
+  return !saleBlock(statusOf(product.status, "operational"));
 }
 
 export function productView(row) {

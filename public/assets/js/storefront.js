@@ -1,7 +1,7 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { paymentNames } from "./coins.js";
 import { withLicense } from "./licenses.js";
-import { statusBadge, statusIcon, statusInfo } from "./statuses.js";
+import { saleBlock, statusBadge, statusIcon, statusInfo } from "./statuses.js";
 
 const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
 const BUILT_IN = ["r6", "rust", "hwid"];
@@ -99,7 +99,7 @@ export function buyArea(product, chosen = null) {
   const open = !chosen && product.licenses?.length;
   if (open) price.prepend(el("span", "listing-from", "From "));
   buy.append(price);
-  if (product.status === "down") buy.append(unavailable("Unavailable", title));
+  if (saleBlock(product.status)) buy.append(unavailable("Unavailable", title));
   else if (soldOut) buy.append(unavailable("Out of stock", title));
   else if (open) {
     const choose = el("a", "button", "Choose length");
