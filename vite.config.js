@@ -1,13 +1,29 @@
 import { defineConfig } from "vite";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { BUILT_IN, escapeHtml, footerColumnsHtml, headerLinksHtml, questionsHtml, richHtml, stepsHtml } from "./public/assets/js/site-content.js";
 
 // Shared header and footer. Pages write:
-//   <!-- header active="status" -->          highlights that nav link (store or status)
-//   <!-- header section="store" -->          same, for a page inside that section
+//   <!-- header -->                          the nav link to the page itself is highlighted
+//   <!-- header active="cart" -->            highlights the cart button
 //   <!-- header logout="account-logout" -->  sign-out button with that id instead of the sign-in link
 //   <!-- footer -->
+// Text that the Dev page can change comes from assets/js/site-content.js: {{header.name}} for one
+// value, and a comment such as <!-- steps --> for a list.
 const partial = (name) => readFileSync(resolve(`public/partials/${name}.html`), "utf8");
+const publicPath = (path) => path.replace(/index\.html$/, "").replace(/\.html$/, "");
+const fillContent = (html, path) => {
+  const lists = {
+    "header-links": () => headerLinksHtml(BUILT_IN, path),
+    "footer-columns": () => footerColumnsHtml(BUILT_IN),
+    steps: () => stepsHtml(BUILT_IN),
+    questions: () => questionsHtml(BUILT_IN),
+    "questions-intro": () => richHtml(BUILT_IN, BUILT_IN.questions.intro),
+  };
+  return html
+    .replace(/<!-- ([\w-]+) -->/g, (comment, name) => (Object.hasOwn(lists, name) ? lists[name]() : comment))
+    .replace(/\{\{(\w+)\.(\w+)\}\}/g, (_, part, key) => escapeHtml(BUILT_IN[part][key]));
+};
 const attribute = (text, name) => text.match(new RegExp(`${name}="([\\w-]+)"`))?.[1];
 
 const sharedLayout = {
@@ -19,20 +35,18 @@ const sharedLayout = {
   },
   transformIndexHtml: {
     order: "pre",
-    handler: (html) => html
+    handler: (html, { path }) => fillContent(html
       .replace(/<!-- header\b(.*?)-->/, (_, options) => {
         const active = attribute(options, "active");
-        const section = attribute(options, "section");
         const logout = attribute(options, "logout");
         const auth = logout
           ? `<button class="button secondary nav-auth" id="${logout}" type="button">Sign out</button>`
-          : '<a class="button secondary nav-auth login-link" href="/api/auth/discord/start">Sign in</a>';
+          : '<a class="button secondary nav-auth login-link" href="/api/auth/discord/start">{{header.signIn}}</a>';
         return partial("header")
           .replace("<!-- auth -->", () => auth)
-          .replace(`data-nav="${active}"`, `data-nav="${active}" aria-current="page"`)
-          .replace(`data-nav="${section}"`, `data-nav="${section}" aria-current="true"`);
+          .replace(`data-nav="${active}"`, `data-nav="${active}" aria-current="page"`);
       })
-      .replace(/<!-- footer -->/, () => partial("footer")),
+      .replace(/<!-- footer -->/, () => partial("footer")), publicPath(path)),
   },
 };
 
@@ -52,7 +66,7 @@ const sharedHead = {
       // Asks for the products before the scripts have loaded.
       if (/catalog\.css/.test(html) && !path.startsWith("/admin/")) tags.push(head("link", { rel: "preload", as: "fetch", crossorigin: "", href: "/api/catalog" }));
       if (/<meta name="robots" content="noindex">/.test(html)) return tags;
-      const url = SITE + path.replace(/index\.html$/, "").replace(/\.html$/, "");
+      const url = SITE + publicPath(path);
       const property = (name, content) => head("meta", { property: `og:${name}`, content });
       return [...tags, head("link", { rel: "canonical", href: url }),
         property("site_name", "Zvro Services"), property("type", "website"), property("url", url), property("title", title), property("description", description),
@@ -73,7 +87,7 @@ const fixedPathImages = {
         this.emitFile({ type: "asset", fileName: `${folder}/${file.name}`, source: readFileSync(resolve("public", folder, file.name)) });
       }
     }
-    for (const file of ["_headers", "robots.txt"]) {
+    for (const file of ["_headers", "_routes.json", "robots.txt"]) {
       this.emitFile({ type: "asset", fileName: file, source: readFileSync(resolve("public", file)) });
     }
   },

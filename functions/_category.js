@@ -1,4 +1,4 @@
-import { describePage, freshPage, missingPage, readPage } from "./_page.js";
+import { describePage, freshPage, missingPage, nameOfStore, readPage } from "./_page.js";
 import { mediaUrl } from "./_shared.js";
 
 // These have their own page. Every other category uses /category?slug=…
@@ -16,7 +16,7 @@ export async function categoryPage(context, slug) {
   if (!category) return missingPage(page);
   return freshPage(describePage(context, page, {
     title: category.title,
-    description: category.description ? `${category.title}: ${category.description}. Products and prices from Zvro Services.` : `${category.title} products and prices from Zvro Services.`,
+    description: category.description ? `${category.title}: ${category.description}. Products and prices from ${nameOfStore(context)}.` : `${category.title} products and prices from ${nameOfStore(context)}.`,
     path: categoryPath(category.slug),
     imageUrl: category.image_key ? mediaUrl(category.image_key) : "",
   }));
