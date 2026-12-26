@@ -1,6 +1,7 @@
 import { showBalance } from "./balance.js";
 import { showOrders } from "./orders.js";
 import { emailSteps, signInPanel } from "./sign-in.js";
+import { STORE_NAME } from "./site.js";
 
 const card = document.querySelector("#account-card");
 const notice = document.querySelector("#account-notice");
@@ -240,7 +241,7 @@ async function load(message = "") {
       card.replaceChildren(...signInPanel(() => void load()));
     } else {
       lede.textContent = wantsDownload() ? "Sign in to get your download." : "Sign in to see your account.";
-      showNotice("You’re signed out", "Zvro Services uses your Discord account, so there’s no separate password.",
+      showNotice("You’re signed out", `${STORE_NAME} uses your Discord account, so there’s no separate password.`,
         link("/api/auth/discord/start", "button", "Sign in with Discord"));
     }
   } catch {

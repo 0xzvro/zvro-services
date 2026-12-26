@@ -1,9 +1,9 @@
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { paymentNames } from "./coins.js";
 import { withLicense } from "./licenses.js";
+import { DISCORD_URL, STORE_NAME } from "./site.js";
 import { saleBlock, statusBadge, statusIcon, statusInfo } from "./statuses.js";
 
-const DISCORD_URL = "https://discord.gg/VFGTdncfqm";
 const BUILT_IN = ["r6", "rust", "hwid"];
 const HOME_LIMIT = 6;
 
@@ -198,7 +198,7 @@ function showCategory(category, categories) {
     const node = document.querySelector(selector);
     if (node) node.textContent = text;
   };
-  document.title = `${category.title} — Zvro Services`;
+  document.title = `${category.title} — ${STORE_NAME}`;
   set(".category-page h1", category.title);
   set(".category-subtitle", category.description || "");
   set(".breadcrumb [aria-current]", category.title);

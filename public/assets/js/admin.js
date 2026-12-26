@@ -2,6 +2,7 @@ import { createBalancePanel } from "./admin-balances.js";
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
 import { compress, isHeavy, readPicture } from "./admin-pictures.js";
+import { createSiteEditor } from "./admin-site.js";
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { LICENSES, withLicense } from "./licenses.js";
 import { NOT_SET, STATUSES, statusIcon } from "./statuses.js";
@@ -365,6 +366,7 @@ async function previewUpload(file) {
   return request("/api/admin/upload", { method: "POST", body: data });
 }
 const homeEditor = createHomeEditor({ request, post, remove, show, confirmAction, checkFile, previewUpload });
+const siteEditor = createSiteEditor({ request, post, show });
 async function saveCatalogForm(kind, form) {
   const values = new FormData(form); const file = values.get("image"); let uploaded = {};
   if (file instanceof File && file.size) {
@@ -442,7 +444,7 @@ byId("incident-form").addEventListener("submit", async (event) => {
 byId("incident-cancel").addEventListener("click", () => { editIncident(); byId("incident-form").elements.title.focus(); });
 async function logout() { await fetch("/api/auth/logout", { method: "POST" }); location.assign("/"); }
 byId("logout-button").addEventListener("click", logout);
-void refresh().then(homeEditor.load).catch((error) => {
+void refresh().then(() => Promise.all([homeEditor.load(), siteEditor.load()])).catch((error) => {
   // Without data the editors can't work, so leave only the reason on screen.
   byId("admin-welcome").textContent = error.message; document.querySelector(".admin-layout").hidden = true;
 });

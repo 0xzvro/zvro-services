@@ -1,4 +1,4 @@
-import { describePage, freshPage, missingPage, readPage } from "./_page.js";
+import { describePage, freshPage, missingPage, nameOfStore, readPage } from "./_page.js";
 import { mediaUrl, text } from "./_shared.js";
 
 const price = (cents, currency) => new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
   } catch { return page; } // Without the database, the page's script says what is wrong.
   if (!product) return missingPage(page);
   const cost = Number(product.price_cents) > 0 ? `${product.has_licenses ? "From " : ""}${price(Number(product.price_cents), product.currency)}` : "";
-  const about = product.description.replace(/\s+/g, " ").trim() || `${product.category} product from Zvro Services.`;
+  const about = product.description.replace(/\s+/g, " ").trim() || `${product.category} product from ${nameOfStore(context)}.`;
   return freshPage(describePage(context, page, {
     title: product.title,
     description: text([cost, about].filter(Boolean).join(" · "), 200),

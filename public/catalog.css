@@ -103,7 +103,7 @@
 .buy-steps li::before { content: counter(step); color: var(--color-text-muted); font: var(--text-sm) / 1.4 var(--font-mono); }
 .buy-steps h3 { margin-top: var(--space-5); }
 .buy-steps p { max-width: 40ch; margin-top: var(--space-2); color: var(--color-text-soft); }
-@media (min-width: 720px) { .buy-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 720px) { .buy-steps { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
 
 /* Questions */
 .questions { display: grid; gap: var(--space-5) var(--space-7); }

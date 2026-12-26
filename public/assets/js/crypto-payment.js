@@ -2,10 +2,10 @@
 import { renderSVG } from "uqr";
 import { removePurchased } from "./cart.js";
 import { link, money } from "./cart-view.js";
+import { DISCORD_URL } from "./site.js";
 
 const byId = (id) => document.getElementById(id);
 const orderId = new URLSearchParams(location.search).get("order") || "";
-const DISCORD = "https://discord.gg/VFGTdncfqm";
 const POLL = 10_000;
 
 let order;
@@ -64,7 +64,7 @@ function draw() {
   } else if (order.state === "refunded") {
     say(order.topUp ? "This payment was refunded." : "This order was refunded.", "Message us in Discord if you have a question about it.", [orders]);
   } else if (order.state === "failed") {
-    say("This payment has ended.", `No payment arrived in time. If you did send one, message us in Discord with the number ${order.id.slice(0, 8)} and we’ll sort it out.`, [cart, ["Open Discord", DISCORD]]);
+    say("This payment has ended.", `No payment arrived in time. If you did send one, message us in Discord with the number ${order.id.slice(0, 8)} and we’ll sort it out.`, [cart, ["Open Discord", DISCORD_URL]]);
   } else if (order.transactionUrl) {
     say("We can see your payment.", `It’s waiting to be confirmed, which usually takes ${order.coin === "btc" ? "10 to 60" : "about 5"} minutes. You can close this page. ${arrives()}`, [["View transaction", order.transactionUrl], orders]);
   } else if (paying) {

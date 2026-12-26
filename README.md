@@ -131,7 +131,7 @@ Stripe returns customers here after checkout. It asks `/api/checkout` whether th
 The header and footer are written once, in `public/partials/`. `vite.config.js` inserts them where a page has a `<!-- header -->` or `<!-- footer -->` comment. The header contains:
 
 - The ZV mark and name, linked to home.
-- Store and Status links. Categories are reached from the home page and the footer.
+- Links, Store and Status unless changed on the Dev page. Categories are reached from the home page and the footer.
 - A cart button, which opens a small cart panel.
 - The Discord icon button to the invite.
 - A sign-in link to `/api/auth/discord/start`, or to the account page when email sign-in is on. It changes to a "My account" link when `/api/auth/me` returns a user. Admins open the Dev page from their account page.
@@ -165,11 +165,15 @@ public/
   assets/js/status.js           Public status rendering
   assets/js/account.js          Account fetch/render/logout
   assets/js/sign-in.js          Discord and email sign-in choices
+  assets/js/site-content.js     Editable storefront text: originals, limits, HTML
+  assets/js/admin-site.js       Storefront editor on the Dev page
   assets/js/admin.js            Dev-page state, forms, uploads, status and orders
   assets/img/zv-logo.png        Brand mark
   assets/img/discord-symbol.svg Discord navigation symbol
   assets/img/categories/*.svg   Default category artwork
 functions/
+  _middleware.js                Puts the text saved on the Dev page into every page
+  _site.js                      Reads that text from D1
   _shared.js                    Response helpers, auth/session helpers, view mapping
   api/catalog.js                Public active catalog endpoint
   api/status.js                 Public status endpoint
@@ -227,6 +231,8 @@ vite.config.js                  Multi-page Vite build input/output
 `migrations/0010_keygen.sql` adds `product_delivery.key_source`, `keygen_products`, `keygen_policies` and `keygen_keys`. See Keygen below.
 
 `migrations/0011_store_balance.sql` adds `balance_entries` and `orders.kind`. See Store balance below.
+
+`migrations/0012_site_content.sql` adds `site_content`, one optional row with everything edited under Storefront on the Dev page: browser tab, header, home page headings, how buying works, questions, footer and page names. It is JSON that holds only the parts that differ from `BUILT_IN` in `public/assets/js/site-content.js`, which has the original text, the limits and the HTML for each part. `vite.config.js` builds the pages from it, `functions/_middleware.js` puts the saved version into every page on the server, and `public/assets/js/admin-site.js` is the editor. `public/_routes.json` keeps static files under `/assets/` from going through the middleware.
 
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
@@ -354,6 +360,7 @@ Customers can add $5 to $500 to a balance with crypto and pay for whole orders f
 | `/api/balance` | GET | The signed-in customer’s balance, its history and open top-ups |
 | `/api/balance` | POST | Start adding money with a crypto payment |
 | `/api/admin/balances` | GET, POST | Customers’ balances and history; add or take money |
+| `/api/admin/site` | GET, POST | Read or save the storefront's text, links and small pictures |
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |
 | `/api/media/:key` | GET | Serve public preview image |
@@ -466,7 +473,7 @@ When asked to modify this project:
 - Change colors, type, or spacing across the site: `public/assets/css/tokens.css`.
 - Change shared catalog/category presentation: `public/catalog.css`.
 - Change status and account styling: `public/assets/css/service-pages.css`. Dev page styling: `public/assets/css/admin.css`.
-- Change page content: the relevant HTML under `public/`. Header and footer: `public/partials/`.
+- Change the header, footer, questions, steps or tab text: the Dev page, or the originals in `public/assets/js/site-content.js`. Other page content: the relevant HTML under `public/`. Header and footer layout: `public/partials/`.
 - Change public catalog hydration or checkout button behavior: `public/assets/js/storefront.js`.
 - Change admin interactions: `public/assets/js/admin.js`.
 - Change status rendering: `public/assets/js/status.js`.

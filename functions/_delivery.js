@@ -2,6 +2,7 @@ import { isEmailOnly } from "./_accounts.js";
 import { emailReady, sendOrder } from "./_email.js";
 import { MAX_KEYS_PER_RUN, makeKeys } from "./_keygen.js";
 import { nowIso, siteUrl } from "./_shared.js";
+import { storeName } from "./_site.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
 const FREE_KEYS = "SELECT COUNT(*) FROM product_keys WHERE product_id = ?2 AND license = ?5 AND order_item_id IS NULL";
@@ -127,7 +128,7 @@ export async function withDelivery(env, items, site = "") {
   });
 }
 
-function messageFor(items, profileUrl) {
+function messageFor(store, items, profileUrl) {
   const blocks = items.map((item) => [
     `**${item.title}**`,
     ...item.keys.map((key) => `Key: ||\`${key.replaceAll("`", "'")}\`||`),
@@ -136,9 +137,9 @@ function messageFor(items, profileUrl) {
     item.delivery_details,
   ].filter(Boolean).join("\n"));
   const ending = `Your orders are always on your profile: ${profileUrl}`;
-  const full = ["Your Zvro Services order is ready.", ...blocks, ending].join("\n\n");
+  const full = [`Your ${store} order is ready.`, ...blocks, ending].join("\n\n");
   // Discord rejects messages over 2,000 characters.
-  return full.length <= 2000 ? full : `Your Zvro Services order is ready.\n\n${ending}`;
+  return full.length <= 2000 ? full : `Your ${store} order is ready.\n\n${ending}`;
 }
 
 async function discord(env, path, body) {
@@ -184,7 +185,7 @@ export async function messageCustomer(env, request, orderId, { again = false } =
     const sendDiscord = async () => {
       const channel = await discord(env, "/users/@me/channels", { recipient_id: order.discord_id });
       await discord(env, `/channels/${channel.id}/messages`, {
-        content: messageFor(items, profileUrl),
+        content: messageFor(await storeName(env), items, profileUrl),
         allowed_mentions: { parse: [] },
       });
     };

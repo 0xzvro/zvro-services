@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0a">
   <meta name="robots" content="noindex">
-  <title>Your account — Zvro Services</title>
+  <title>{{pages.accountTab}} — Zvro Services</title>
   <link rel="icon" type="image/png" href="./assets/img/zv-logo.png">
   <link rel="stylesheet" href="./assets/fonts/fonts.css">
   <link rel="stylesheet" href="./styles.css">
@@ -16,7 +16,7 @@
 <!-- header -->
 <main id="main" tabindex="-1" class="service-page"><div class="container">
   <header class="service-intro">
-    <h1>Your account</h1>
+    <h1>{{pages.accountHeading}}</h1>
     <p id="account-lede">Loading your account…</p>
   </header>
   <p class="account-result" id="account-notice" role="status"></p>
@@ -39,7 +39,7 @@
       <section>
         <h2>Help with an order</h2>
         <p>Message us in Discord with the order number. Never post a key or your email in a public channel.</p>
-        <a class="service-link" href="https://discord.gg/VFGTdncfqm" target="_blank" rel="noopener noreferrer">Open Discord<span class="sr-only"> (opens in a new tab)</span></a>
+        <a class="service-link" href="{{header.discord}}" target="_blank" rel="noopener noreferrer">Open Discord<span class="sr-only"> (opens in a new tab)</span></a>
       </section>
       <section id="account-session" hidden>
         <h2>Sign out</h2>

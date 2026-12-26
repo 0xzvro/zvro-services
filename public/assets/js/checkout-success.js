@@ -1,4 +1,5 @@
 import { removePurchased } from "./cart.js";
+import { STORE_NAME } from "./site.js";
 
 // Stripe adds session_id to the return link. Without it, nobody has just checked out.
 const sessionId = new URLSearchParams(location.search).get("session_id");
@@ -46,5 +47,5 @@ if (sessionId) {
 } else {
   document.querySelector("#checkout-returned").hidden = true;
   document.querySelector("#checkout-missing").hidden = false;
-  document.title = "No checkout to show — Zvro Services";
+  document.title = `No checkout to show — ${STORE_NAME}`;
 }

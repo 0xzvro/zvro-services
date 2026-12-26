@@ -1,5 +1,6 @@
 // /product?slug=... shows one product from the store catalog.
 import { LICENSES } from "./licenses.js";
+import { STORE_NAME } from "./site.js";
 import { saleBlock, statusBadge } from "./statuses.js";
 import { artwork, buyArea, categoryHref, createProductCard, el, emptyListing, formatMoney, listingGrid, loadCatalog, loadFailed } from "./storefront.js";
 
@@ -69,7 +70,7 @@ function licensePicker(product) {
 }
 
 function showProduct(product, category, payments) {
-  document.title = `${product.title} — Zvro Services`;
+  document.title = `${product.title} — ${STORE_NAME}`;
   if (product.description) document.querySelector('meta[name="description"]').content = product.description.slice(0, 160);
 
   const panel = el("div", "product-buy listing-content", el("h1", "", product.title), statusBadge(product.status));
