@@ -7,6 +7,9 @@ export const STATUSES = {
   maintenance: { name: "Maintenance", description: "Scheduled maintenance in progress", headline: "Maintenance in progress" },
   limited: { name: "Limited", description: "Partially available or limited functionality", headline: "Some services are limited" },
 };
+// Why a product with this status can't be bought. Every other status stays on sale. Checkout uses this list too.
+const NOT_FOR_SALE = { down: "Unavailable right now", maintenance: "Unavailable during maintenance" };
+export const saleBlock = (status) => (Object.hasOwn(NOT_FOR_SALE, status) ? NOT_FOR_SALE[status] : "");
 export const NOT_SET = { name: "Not set", description: "No status has been posted yet", headline: "Status not fully reported" };
 export const statusInfo = (status) => (Object.hasOwn(STATUSES, status) ? STATUSES[status] : NOT_SET);
 

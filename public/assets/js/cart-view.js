@@ -3,6 +3,7 @@ import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { cartItems, rememberCheckout, removePurchased } from "./cart.js";
 import { COIN_NAMES } from "./coins.js";
 import { withLicense } from "./licenses.js";
+import { saleBlock } from "./statuses.js";
 
 export const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 
@@ -45,7 +46,7 @@ export function cartLines(store) {
     const chosen = item.license ? licenses.find((entry) => entry.license === item.license) : product;
     let problem = "";
     if (!product) problem = "No longer available";
-    else if (product.status === "down") problem = "Unavailable right now";
+    else if (saleBlock(product.status)) problem = saleBlock(product.status);
     else if (!item.license && licenses.length) problem = "Choose a license length on its page";
     else if (!chosen) problem = "This length is no longer sold";
     else if (chosen.soldOut) problem = "Out of stock";

@@ -1,6 +1,6 @@
 // /product?slug=... shows one product from the store catalog.
 import { LICENSES } from "./licenses.js";
-import { statusBadge } from "./statuses.js";
+import { saleBlock, statusBadge } from "./statuses.js";
 import { artwork, buyArea, categoryHref, createProductCard, el, emptyListing, formatMoney, listingGrid, loadCatalog, loadFailed } from "./storefront.js";
 
 const RELATED_LIMIT = 3;
@@ -41,7 +41,9 @@ function facts({ delivery = {} }, payments) {
   return el("dl", "product-facts", ...rows.map(([term, value]) => el("div", "", el("dt", "", term), el("dd", "", value))));
 }
 
-function stockLine({ soldOut }) {
+/** Left out while the product's status keeps it off sale, so "In stock" never sits above a button that can't be used. */
+function stockLine(product, { soldOut } = product) {
+  if (saleBlock(product.status)) return "";
   const stock = el("p", "product-stock", soldOut ? "Out of stock" : "In stock");
   stock.dataset.stock = soldOut ? "out" : "in";
   return stock;
@@ -50,7 +52,7 @@ function stockLine({ soldOut }) {
 /** The license lengths to choose from. Choosing one shows its price, stock and button below. */
 function licensePicker(product) {
   const result = el("div", "license-result");
-  const show = (item) => result.replaceChildren(stockLine(item), buyArea(product, item));
+  const show = (item) => result.replaceChildren(stockLine(product, item), buyArea(product, item));
   const first = product.licenses.find((item) => !item.soldOut) || product.licenses[0];
   const options = product.licenses.map((item) => {
     const input = el("input");
