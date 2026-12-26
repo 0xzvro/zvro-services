@@ -11,7 +11,6 @@ export const BUILT_IN = {
     title: "Zvro Services: R6, Rust and HWID services",
     description: "Browse R6, Rust and HWID services from Zvro Services.",
     icon: null, // Pictures are { key, width, height }. null means the store's own.
-    picture: null,
   },
   header: {
     name: "Zvro Services",
@@ -67,11 +66,8 @@ export const LIMITS = {
 /** Every part, with the original wherever nothing is saved. */
 export const fullSite = (saved) => Object.fromEntries(Object.entries(BUILT_IN).map(([part, original]) => [part, { ...original, ...saved?.[part] }]));
 
-/** Only the parts that are not the original, or null when all of them are. Expects the output of cleanSite(). */
-export function changedParts(site) {
-  const changed = Object.entries(site).filter(([part, value]) => JSON.stringify(value) !== JSON.stringify(BUILT_IN[part]));
-  return changed.length ? Object.fromEntries(changed) : null;
-}
+/** Only the parts that are not the original. Expects the output of cleanSite(). */
+export const changedParts = (site) => Object.fromEntries(Object.entries(site).filter(([part, value]) => JSON.stringify(value) !== JSON.stringify(BUILT_IN[part])));
 
 export const pictureAddress = (picture) => `/api/media/${encodeURIComponent(picture.key)}`;
 
@@ -123,7 +119,7 @@ export function cleanSite(input) {
   const parts = {
     tab: (tab) => ({
       title: line(tab.title, LIMITS.tabTitle, "The tab title"), description: line(tab.description, LIMITS.description, "The description"),
-      icon: picture(tab.icon), picture: picture(tab.picture),
+      icon: picture(tab.icon),
     }),
     header: (header) => {
       const discord = line(header.discord, LIMITS.address);

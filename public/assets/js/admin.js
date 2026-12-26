@@ -2,6 +2,7 @@ import { createBalancePanel } from "./admin-balances.js";
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
 import { compress, isHeavy, readPicture } from "./admin-pictures.js";
+import { createShareCard } from "./admin-share.js";
 import { createSiteEditor } from "./admin-site.js";
 import { categoryArt, pictureUrl } from "./builtin-art.js";
 import { LICENSES, withLicense } from "./licenses.js";
@@ -365,8 +366,9 @@ async function previewUpload(file) {
   const data = new FormData(); data.append("preview", preview); data.append("source", file);
   return request("/api/admin/upload", { method: "POST", body: data });
 }
-const homeEditor = createHomeEditor({ request, post, remove, show, confirmAction, checkFile, previewUpload });
-const siteEditor = createSiteEditor({ request, post, show });
+const shareCard = createShareCard({ request, post, onChange: (card) => siteEditor.showShared({ card }) });
+const homeEditor = createHomeEditor({ request, post, remove, show, confirmAction, checkFile, previewUpload, onSaved: (hero) => { siteEditor.showShared({ hero }); shareCard.setHero(hero); } });
+const siteEditor = createSiteEditor({ request, post, show, onSaved: (site, card) => shareCard.setHeader(site.header, card) });
 async function saveCatalogForm(kind, form) {
   const values = new FormData(form); const file = values.get("image"); let uploaded = {};
   if (file instanceof File && file.size) {

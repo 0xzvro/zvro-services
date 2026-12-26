@@ -14,6 +14,9 @@ export async function onRequestGet(context) {
   if (!hero || !page.ok) return page;
 
   const response = new HTMLRewriter()
+    // Shared links read like the page itself.
+    .on('meta[property="og:title"]', { element: (node) => { node.setAttribute("content", hero.title); } })
+    .on('meta[property="og:description"]', { element: (node) => { if (hero.lede) node.setAttribute("content", hero.lede); else node.remove(); } })
     // setInnerContent escapes the text, so saved content can never become markup.
     .on("#hero-title", { element: (node) => {
       node.setInnerContent(hero.title);

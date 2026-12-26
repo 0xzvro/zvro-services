@@ -232,7 +232,11 @@ vite.config.js                  Multi-page Vite build input/output
 
 `migrations/0011_store_balance.sql` adds `balance_entries` and `orders.kind`. See Store balance below.
 
-`migrations/0012_site_content.sql` adds `site_content`, one optional row with everything edited under Storefront on the Dev page: browser tab, header, home page headings, how buying works, questions, footer and page names. It is JSON that holds only the parts that differ from `BUILT_IN` in `public/assets/js/site-content.js`, which has the original text, the limits and the HTML for each part. `vite.config.js` builds the pages from it, `functions/_middleware.js` puts the saved version into every page on the server, and `public/assets/js/admin-site.js` is the editor. `public/_routes.json` keeps static files under `/assets/` from going through the middleware.
+`migrations/0012_site_content.sql` adds `site_content`, one optional row with everything edited under Storefront on the Dev page: browser tab, header, home page headings, how buying works, questions, footer and page names. It is JSON that holds only the parts that differ from `BUILT_IN` in `public/assets/js/site-content.js`, which has the original text, the limits and the HTML for each part. `vite.config.js` builds the pages from it, `functions/_middleware.js` puts the saved version into every page on the server, and `public/assets/js/admin-site.js` is the editor.
+
+Shared links follow the home page: the title and text are its headline and paragraph, and the picture is drawn from its top section and the header by `public/assets/js/admin-share.js`. That runs on the Dev page after each save, and when the page opens and the picture no longer matches. `/api/admin/share-card` stores it as `card` in `site_content`. Until then links show `assets/img/social.png`.
+
+`public/_routes.json` keeps static files under `/assets/` from going through the middleware.
 
 Apply new migrations before deploying the code that uses them: `npx wrangler d1 migrations apply zvro-store --remote`.
 
@@ -360,6 +364,7 @@ Customers can add $5 to $500 to a balance with crypto and pay for whole orders f
 | `/api/balance` | GET | The signed-in customer’s balance, its history and open top-ups |
 | `/api/balance` | POST | Start adding money with a crypto payment |
 | `/api/admin/balances` | GET, POST | Customers’ balances and history; add or take money |
+| `/api/admin/share-card` | POST | Save the picture for shared links that the Dev page drew |
 | `/api/admin/site` | GET, POST | Read or save the storefront's text, links and small pictures |
 | `/api/admin/home` | GET, POST, DELETE | Read, save or reset the home page's top section |
 | `/api/admin/upload` | POST | Upload preview and optional source artwork to R2 |

@@ -23,10 +23,11 @@ export async function onRequest(context) {
   const page = await readPage(context);
   if (!/^text\/html/.test(page.headers.get("content-type") || "")) return page;
   const path = pathname.replace(/\/+$/, "") || "/";
-  return freshPage(dress(page, data.site, path, siteUrl(env, request)));
+  return freshPage(dress(page, data.site, path, saved.card && siteUrl(env, request) + pictureAddress(saved.card)));
 }
 
-function dress(page, site, path, origin) {
+/** sharePicture is the drawing of the home page for shared links, if there is one yet. */
+function dress(page, site, path, sharePicture) {
   const { tab, header, home, buying, questions, footer, pages } = site;
   const words = (value) => ({ element: (node) => { node.setInnerContent(value); } }); // escapes the text
   const html = (value) => ({ element: (node) => { node.setInnerContent(value, { html: true }); } }); // for HTML from site-content.js
@@ -35,15 +36,16 @@ function dress(page, site, path, origin) {
   const rewriter = new HTMLRewriter();
 
   /* Browser tab, search engines and link previews */
-  const describe = (title, name, description) => rewriter
-    .on("title", words(title))
-    .on('meta[property="og:title"]', set({ content: name }))
-    .on('meta[name="description"], meta[property="og:description"]', set({ content: description }));
   const named = NAMED_PAGES[path];
-  if (path === "/") describe(tab.title, tab.title, tab.description);
-  else if (named) {
-    describe(`${pages[`${named}Tab`]} — ${header.name}`, pages[`${named}Tab`], `Live service status for ${header.name}.`);
-    rewriter.on("main h1", words(pages[`${named}Heading`]));
+  if (path === "/") {
+    // A shared link shows the headline and paragraph instead, from functions/index.js.
+    rewriter.on("title", words(tab.title)).on('meta[name="description"]', set({ content: tab.description }));
+  } else if (named) {
+    rewriter
+      .on("title", words(`${pages[`${named}Tab`]} — ${header.name}`))
+      .on('meta[property="og:title"]', set({ content: pages[`${named}Tab`] }))
+      .on('meta[name="description"], meta[property="og:description"]', set({ content: `Live service status for ${header.name}.` }))
+      .on("main h1", words(pages[`${named}Heading`]));
   } else {
     let title = "";
     rewriter.on("title", { text: (chunk) => {
@@ -55,10 +57,10 @@ function dress(page, site, path, origin) {
   }
   rewriter.on('meta[property="og:site_name"]', set({ content: header.name }));
   if (tab.icon) rewriter.on('link[rel="icon"]', set({ href: pictureAddress(tab.icon), type: "image/png" }));
-  if (tab.picture) {
+  if (sharePicture) {
     rewriter.on('meta[property="og:image"]', { element: (node) => {
       // Products and categories with their own picture keep it.
-      if (node.getAttribute("content").endsWith("/assets/img/social.png")) node.setAttribute("content", origin + pictureAddress(tab.picture));
+      if (node.getAttribute("content").endsWith("/assets/img/social.png")) node.setAttribute("content", sharePicture);
     } });
   }
 

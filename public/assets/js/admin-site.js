@@ -1,3 +1,4 @@
+import { ICON, LOGO, fitPicture } from "./admin-fit.js";
 import { BUILT_IN, LIMITS, cleanSite, footerColumnsHtml, headerLinksHtml, pictureAddress, questionsHtml, richHtml, stepsHtml } from "./site-content.js";
 
 // Editor for the words, links and small pictures around the whole storefront. Every part shows how it
@@ -19,17 +20,16 @@ const LINK_HINT = "To make a link, write [words](address), like [your account](/
 
 // The parts, in the order a visitor meets them. Keys match BUILT_IN in site-content.js.
 const PARTS = [
-  { part: "tab", title: "Browser tab and shared links", note: "The tab name and icon, and the card people see when your store is shared.", preview: previewTab, fields: [
+  { part: "tab", title: "Browser tab and shared links", note: "The tab name and icon, and what people see when your store is shared.", hint: "The card for shared links always follows your home page: its headline, paragraph, button, picture, store name and logo. It updates by itself when you save one of those.", preview: previewTab, fields: [
     line("title", "Tab title", LIMITS.tabTitle, "Browsers cut off long titles, so put the important words first."),
-    block("description", "Description", LIMITS.description, "Shown on Google and under shared links."),
-    picture("icon", "Tab icon", { width: 192, height: 192, fit: "contain", type: "image/png" }, "PNG, JPG or WebP. Square pictures work best."),
-    picture("picture", "Picture for shared links", { width: 1200, height: 630, fit: "cover", type: "image/jpeg" }, "Cropped to 1200 × 630. Products and categories with their own picture keep it."),
+    block("description", "Description", LIMITS.description, "Shown on Google under your store’s name."),
+    picture("icon", "Tab icon", ICON, "PNG, JPG or WebP. It is trimmed and made to stand out on light and dark tabs."),
   ] },
   { part: "header", title: "Header", note: "Store name, logo, links and Discord invite, on every page.", hint: ADDRESS_HINT, preview: previewHeader, fields: [
     line("name", "Store name", LIMITS.name, "Also used in the footer, tab titles, emails and Discord messages."),
     line("signIn", "Sign-in button", LIMITS.label, "Changes to “My account” once someone is signed in."),
     line("discord", "Discord invite", LIMITS.address, "Every Discord button and link in the store opens this."),
-    picture("logo", "Logo", { width: 480, height: 120, fit: "inside", type: "image/png" }, "A PNG with a clear background looks best. Also used in the footer."),
+    picture("logo", "Logo", LOGO, "PNG, JPG or WebP. Empty edges are cut off. Also used in the footer."),
     linkList(LIMITS.headerLinks),
   ] },
   { part: "home", title: "Home page headings", note: "The headings above your categories and products.", preview: previewHome, fields: [
@@ -66,10 +66,12 @@ const builtInPictures = {
 };
 const pictureUrl = (key, value) => (value ? pictureAddress(value) : builtInPictures[key]);
 
+// What a shared link shows: the saved home page, and the picture drawn from it by admin-share.js.
+const shared = { hero: null, card: null };
 function previewTab({ tab }) {
   return [
-    el("div", "site-tab", image("", pictureUrl("icon", tab.icon)), el("span", "", tab.title), el("i", "", "×")),
-    el("div", "site-card", el("div", "", el("strong", "", tab.title), el("p", "", tab.description)), image("", pictureUrl("picture", tab.picture))),
+    el("div", "site-tabs", ...["", " is-light"].map((look) => el("div", `site-tab${look}`, image("", pictureUrl("icon", tab.icon)), el("span", "", tab.title), el("i", "", "×")))),
+    el("div", "site-card", el("div", "", el("strong", "", shared.hero?.title || ""), el("p", "", shared.hero?.lede || "")), image("", pictureUrl("picture", shared.card))),
   ];
 }
 /** This page's own header or footer, with the text that is being edited. */
@@ -111,22 +113,7 @@ function previewQuestions(site) {
   return [el("div", "questions", el("div", "questions-intro", el("h2", "", title), ...(intro ? [html("p", "", richHtml(site, intro))] : [])), answers)];
 }
 
-/** Draws the picture at the size the store uses it, so a large file never slows down every page. */
-async function fitPicture(file, { width, height, fit, type }) {
-  const source = await createImageBitmap(file).catch(() => { throw new Error("That picture could not be read. Save it as a PNG and try again."); });
-  const ratios = [width / source.width, height / source.height];
-  const scale = fit === "cover" ? Math.max(...ratios) : Math.min(...ratios, fit === "inside" ? 1 : Infinity);
-  const drawn = [Math.max(1, Math.round(source.width * scale)), Math.max(1, Math.round(source.height * scale))];
-  const canvas = el("canvas"); [canvas.width, canvas.height] = fit === "inside" ? drawn : [width, height];
-  const context = canvas.getContext("2d"); context.imageSmoothingQuality = "high";
-  if (type === "image/jpeg") { context.fillStyle = "#0a0a0a"; context.fillRect(0, 0, canvas.width, canvas.height); }
-  context.drawImage(source, (canvas.width - drawn[0]) / 2, (canvas.height - drawn[1]) / 2, ...drawn);
-  source.close();
-  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, type, .88); });
-  return { file: new File([blob], type === "image/png" ? "picture.png" : "picture.jpg", { type }), width: canvas.width, height: canvas.height };
-}
-
-export function createSiteEditor({ request, post, show: showMessage }) {
+export function createSiteEditor({ request, post, show: showMessage, onSaved }) {
   const byId = (id) => document.getElementById(id);
   const editor = byId("site-editor"); const message = byId("site-message"); const save = byId("site-save"); const undo = byId("site-undo");
   const groups = new Map(); // part → { box, draw(), preview() }
@@ -142,6 +129,23 @@ export function createSiteEditor({ request, post, show: showMessage }) {
     // The header's name, logo and invite show in the footer too.
     for (const name of part === "header" ? ["header", "footer", "questions"] : [part]) groups.get(name).preview();
     update(); showMessage(message, isDirty() ? "Unsaved changes." : "");
+  }
+
+  async function upload(chosen, shape) {
+    const { file, width, height } = await fitPicture(chosen, shape);
+    const data = new FormData(); data.append("preview", file);
+    const { imageKey } = await request("/api/admin/upload", { method: "POST", body: data });
+    return { key: imageKey, width, height };
+  }
+  /** Icons from before they were fitted have another size. They are fitted once, from the stored picture. */
+  async function refitIcon() {
+    const { icon } = saved.tab;
+    if (!icon || icon.width === ICON.width) return;
+    try {
+      const response = await fetch(pictureAddress(icon)); if (!response.ok) return;
+      const fitted = await upload(await response.blob(), ICON);
+      saved = (await post("/api/admin/site", { site: { ...saved, tab: { ...saved.tab, icon: fitted } } })).site;
+    } catch (error) { console.error("The tab icon was not fitted:", error); }
   }
 
   /* Fields. Each one writes straight into its place in the draft. */
@@ -173,10 +177,7 @@ export function createSiteEditor({ request, post, show: showMessage }) {
       if (chosen.size > MAX_FILE_BYTES) { input.value = ""; showMessage(message, "That image is larger than 16 MB.", true); return; }
       busy = true; update(); showMessage(message, "Uploading the picture…");
       try {
-        const { file, width, height } = await fitPicture(chosen, field.shape);
-        const data = new FormData(); data.append("preview", file);
-        const { imageKey } = await request("/api/admin/upload", { method: "POST", body: data });
-        target[field.key] = { key: imageKey, width, height };
+        target[field.key] = await upload(chosen, field.shape);
         busy = false; refresh(); changed(part);
       } catch (error) { input.value = ""; showMessage(message, error.message, true); } finally { busy = false; update(); }
     });
@@ -240,16 +241,18 @@ export function createSiteEditor({ request, post, show: showMessage }) {
       showMessage(message, `${PARTS.find((item) => item.part === error.part).title}: ${error.message}`, true); return;
     }
     busy = true; update(); showMessage(message, "Saving…");
-    try { saved = (await post("/api/admin/site", { site })).site; render(); showMessage(message, "Saved. Your storefront now shows this."); } catch (error) { showMessage(message, error.message, true); } finally { busy = false; update(); }
+    try { saved = (await post("/api/admin/site", { site })).site; render(); showMessage(message, "Saved. Your storefront now shows this."); onSaved(saved); } catch (error) { showMessage(message, error.message, true); } finally { busy = false; update(); }
   });
   addEventListener("beforeunload", (event) => { if (isDirty()) event.preventDefault(); });
 
   // Loads on its own, so a problem here never takes the rest of the Dev page down.
   async function load() {
     try {
-      saved = (await request("/api/admin/site")).site;
-      editor.replaceChildren(...PARTS.map(createGroup)); render();
+      const result = await request("/api/admin/site");
+      saved = result.site; shared.card = result.card; await refitIcon();
+      editor.replaceChildren(...PARTS.map(createGroup)); render(); onSaved(saved, result.card);
     } catch (error) { showMessage(message, error.message, true); }
   }
-  return { load };
+  function showShared(change) { Object.assign(shared, change); if (draft) groups.get("tab").preview(); }
+  return { load, showShared };
 }
