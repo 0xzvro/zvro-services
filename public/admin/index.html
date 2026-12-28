@@ -30,6 +30,7 @@
         <a href="#delivery">Delivery <span data-count="delivery"></span></a>
         <a href="#orders">Orders <span data-count="order"></span></a>
         <a href="#balances">Balances <span data-count="balance"></span></a>
+        <a href="#discord-bot">Discord bot</a>
       </nav>
       <div class="admin-panels">
       <section class="admin-panel" id="overview" aria-labelledby="overview-title">
@@ -164,7 +165,7 @@
       <section class="admin-panel" id="orders" aria-labelledby="orders-title">
         <div class="admin-toolbar"><h2 id="orders-title">Orders</h2><label class="admin-check"><input id="orders-open" type="checkbox"><span>Only orders to deliver</span></label></div>
         <form class="order-search" id="order-search" role="search">
-          <input class="input" name="q" type="search" maxlength="100" placeholder="Name, email or order number" aria-label="Search orders" autocapitalize="none" spellcheck="false">
+          <input class="input" name="q" type="search" maxlength="100" placeholder="Name, email, key or order number" aria-label="Search orders" autocapitalize="none" spellcheck="false">
           <button class="page-button secondary" type="submit">Search</button>
         </form>
         <p class="admin-message" data-notice="order" role="status"></p>
@@ -184,6 +185,12 @@
         </form>
         <p class="admin-message" data-notice="balance" role="status"></p>
         <div class="admin-list" id="balance-list"><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div></div>
+      </section>
+      <section class="admin-panel" id="discord-bot" aria-labelledby="discord-bot-title">
+        <div class="admin-toolbar"><h2 id="discord-bot-title">Discord bot</h2></div>
+        <p class="admin-hint">Slash commands for your server. Every reply is only visible to the person who used the command.</p>
+        <p class="admin-message" data-notice="discord" role="status"></p>
+        <div class="admin-list" id="discord-list"><div class="skeleton admin-skeleton" aria-hidden="true"></div><div class="skeleton admin-skeleton" aria-hidden="true"></div></div>
       </section>
       </div>
     </div>

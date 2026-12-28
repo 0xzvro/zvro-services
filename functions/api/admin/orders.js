@@ -5,6 +5,7 @@ import { checkPayments, confirmPaid, paymentView } from "../../_crypto.js";
 import { isEmailOnly } from "../../_accounts.js";
 import { setKeysActive } from "../../_keygen.js";
 import { emailReady } from "../../_email.js";
+import { IS_STAFF_ORDER } from "../../_staff-keys.js";
 import { bool, error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
 export async function onRequestGet({ request, env, waitUntil }) {
@@ -16,11 +17,16 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const search = text(new URL(request.url).searchParams.get("q"), 100).toLowerCase();
   const orders = await env.DB.prepare(
       `SELECT orders.id, orders.discord_id, users.username, COALESCE(email_logins.email, users.email) AS account_email, orders.customer_email, orders.amount_cents, orders.currency,
-              orders.state, orders.created_at, orders.kind, orders.stripe_session_id LIKE 'balance:%' AS from_balance
+              orders.state, orders.created_at, orders.kind, orders.stripe_session_id LIKE 'balance:%' AS from_balance,
+              CASE WHEN ${IS_STAFF_ORDER} THEN COALESCE(orders.payment_intent_id, 'staff') END AS made_by
          FROM orders LEFT JOIN users ON users.discord_id = orders.discord_id
          LEFT JOIN email_logins ON email_logins.user_id = orders.discord_id
         WHERE ?1 = '' OR instr(orders.id, ?1) = 1 OR instr(lower(COALESCE(users.username, '')), ?1) > 0
            OR instr(lower(COALESCE(email_logins.email, users.email, orders.customer_email, '')), ?1) > 0
+           -- A key someone was given, or who made it with the Discord command.
+           OR (${IS_STAFF_ORDER} AND instr(lower(orders.payment_intent_id), ?1) > 0)
+           OR EXISTS (SELECT 1 FROM order_items JOIN product_keys ON product_keys.order_item_id = order_items.id
+                       WHERE order_items.order_id = orders.id AND lower(product_keys.key_value) = ?1)
         ORDER BY orders.created_at DESC LIMIT 100`
   ).bind(search).all();
   const ids = JSON.stringify(orders.results.map((order) => order.id));
@@ -35,7 +41,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
     env.DB.prepare("SELECT coin, txid, amount_units, block_time FROM crypto_transactions WHERE order_id IS NULL AND dismissed = 0 AND amount_units > 0 ORDER BY block_time DESC LIMIT 100"),
     // Money added to a balance counts as a sale when it is spent, so it isn't counted twice.
     env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM orders WHERE state = 'paid' AND kind = 'purchase' AND created_at > ?1) AS sales,
+      `SELECT (SELECT COUNT(*) FROM orders WHERE state = 'paid' AND kind = 'purchase' AND NOT ${IS_STAFF_ORDER} AND created_at > ?1) AS sales,
               (SELECT COALESCE(SUM(amount_cents), 0) FROM orders WHERE state = 'paid' AND kind = 'purchase' AND currency = 'usd' AND created_at > ?1) AS cents,
               (SELECT COUNT(*) FROM orders WHERE state = 'paid'
                 AND EXISTS (SELECT 1 FROM order_items WHERE order_id = orders.id AND delivered_at IS NULL)) AS to_deliver`

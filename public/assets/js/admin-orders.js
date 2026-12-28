@@ -328,8 +328,8 @@ export function createOrderPanels({ balanceChanged, el, button, pill, empty, mon
     const row = el("article", "order-row");
     const head = el("div", "order-row-head");
     const main = el("div", "admin-row-main");
-    main.append(el("strong", "", order.username || order.customer_email || "Customer not recorded"),
-      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : "", order.kind === "topup" ? "Money added to balance" : "", order.from_balance ? "Paid from balance" : "", order.crypto?.amount].filter(Boolean).join(" · ")));
+    main.append(el("strong", "", order.made_by ? `Made by ${order.made_by}` : order.username || order.customer_email || "Customer not recorded"),
+      el("small", "", [`Order ${order.id.slice(0, 8)}`, shortDate(order.created_at), order.username && order.username !== order.customer_email ? order.customer_email : "", order.kind === "topup" ? "Money added to balance" : "", order.from_balance ? "Paid from balance" : "", order.made_by ? "/genkey on Discord" : "", order.crypto?.amount].filter(Boolean).join(" · ")));
     if (order.crypto?.transactionUrl) main.append(transactionLink(order.crypto.transactionUrl));
     const topUp = order.kind === "topup";
     const tone = { paid: "on", failed: "error", pending: "warn" }[order.state] || "off";
@@ -349,10 +349,12 @@ export function createOrderPanels({ balanceChanged, el, button, pill, empty, mon
     }
     if (["paid", "refunded"].includes(order.state)) {
       const undo = order.state === "refunded";
-      const refund = button(undo ? "Undo refund" : "Mark as refunded", "secondary", async () => {
-        if (!undo && !(await confirmAction("Mark this order as refunded?", topUp ? "This takes the money off the customer’s balance. It doesn’t send any crypto, so refund them from your wallet too." : `${order.from_balance ? "The money goes back to the customer’s balance." : "This doesn’t send any money, so refund the customer first."} Their key and download disappear from their account. Keys made by Keygen are turned off too. A key from a pasted list keeps working until you cancel it where it was made.`, "Mark as refunded"))) return;
-        await act(refund, { action: "refunded", orderId: order.id, undo }, ({ keysChanged }) => `${undo ? "The order counts as paid again." : "Order marked as refunded."}${keysChanged ? "" : ` Keygen didn’t confirm that its key is ${undo ? "on" : "off"}, so check it there.`}`);
-      }, `${undo ? "Undo the refund of" : "Mark as refunded:"} order ${order.id.slice(0, 8)}`);
+      const staff = Boolean(order.made_by);
+      const refund = button(staff ? (undo ? "Turn keys on" : "Turn keys off") : undo ? "Undo refund" : "Mark as refunded", "secondary", async () => {
+        if (!undo && staff && !(await confirmAction("Turn these keys off?", "They stop working in Zvro Loader. You can turn them on again.", "Turn off"))) return;
+        if (!undo && !staff && !(await confirmAction("Mark this order as refunded?", topUp ? "This takes the money off the customer’s balance. It doesn’t send any crypto, so refund them from your wallet too." : `${order.from_balance ? "The money goes back to the customer’s balance." : "This doesn’t send any money, so refund the customer first."} Their key and download disappear from their account. Keys made by Keygen are turned off too. A key from a pasted list keeps working until you cancel it where it was made.`, "Mark as refunded"))) return;
+        await act(refund, { action: "refunded", orderId: order.id, undo }, ({ keysChanged }) => `${staff ? `Keys turned ${undo ? "on" : "off"}.` : undo ? "The order counts as paid again." : "Order marked as refunded."}${keysChanged ? "" : ` Keygen didn’t confirm that its key is ${undo ? "on" : "off"}, so check it there.`}`);
+      }, `${staff ? `Turn keys ${undo ? "on" : "off"}:` : undo ? "Undo the refund of" : "Mark as refunded:"} order ${order.id.slice(0, 8)}`);
       row.append(el("div", "order-crypto"));
       row.lastChild.append(refund);
     }

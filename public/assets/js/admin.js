@@ -1,4 +1,5 @@
 import { createBalancePanel } from "./admin-balances.js";
+import { createDiscordPanel } from "./admin-discord.js";
 import { createHomeEditor } from "./admin-home.js";
 import { createOrderPanels } from "./admin-orders.js";
 import { compress, isHeavy, readPicture } from "./admin-pictures.js";
@@ -263,6 +264,7 @@ function renderIncidents() {
   if (!state.incidents.length) list.append(empty("No incident updates."));
 }
 const balancePanel = createBalancePanel({ el, button, empty, money, request, post, show, notice, setCount, confirmAction });
+const discordPanel = createDiscordPanel({ el, button, pill, shortDate, request, post, remove, notice, confirmAction });
 const orderPanels = createOrderPanels({ balanceChanged: balancePanel.refresh, el, button, pill, empty, money, shortDate, request, post, remove, show, notice, setCount, confirmAction });
 
 /* Overview: what stops the store from selling or delivering, most important first */
@@ -446,7 +448,7 @@ byId("incident-form").addEventListener("submit", async (event) => {
 byId("incident-cancel").addEventListener("click", () => { editIncident(); byId("incident-form").elements.title.focus(); });
 async function logout() { await fetch("/api/auth/logout", { method: "POST" }); location.assign("/"); }
 byId("logout-button").addEventListener("click", logout);
-void refresh().then(() => Promise.all([homeEditor.load(), siteEditor.load()])).catch((error) => {
+void refresh().then(() => Promise.all([homeEditor.load(), siteEditor.load(), discordPanel.refresh()])).catch((error) => {
   // Without data the editors can't work, so leave only the reason on screen.
   byId("admin-welcome").textContent = error.message; document.querySelector(".admin-layout").hidden = true;
 });
