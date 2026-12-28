@@ -9,6 +9,8 @@ DISCORD_CLIENT_ID = "1585826984808939572"
 DISCORD_GUILD_ID = "1585824069784436869"
 ADMIN_ROLE_ID = "1585942553188900904"
 ADMIN_DISCORD_IDS = ""
+# The role that can use /getloader. Empty uses the role called Customer.
+CUSTOMER_ROLE_ID = ""
 ADMIN_SESSION_TTL_SECONDS = "3600"
 # The address emails come from. Its domain must be verified in Resend.
 EMAIL_FROM = "Zvro Services <noreply@mail.zvroservices.ink>"
