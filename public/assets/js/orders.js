@@ -47,7 +47,7 @@ function withLinks(text) {
   });
 }
 
-function delivery(item, state) {
+function delivery(item, state, loaderUrl) {
   if (!item.deliveredAt) return state === "paid" ? [el("p", "order-waiting", "Not delivered yet. It will show up here.")] : [];
   const parts = item.keys.map((key, index) => {
     const label = item.keys.length > 1 ? `Key ${index + 1}` : "Key";
@@ -67,11 +67,20 @@ function delivery(item, state) {
       parts.push(link);
     }
   }
+  if (item.inLoader) {
+    const note = el("p", "order-note", "Enter your key in Zvro Loader to start it.");
+    if (loaderUrl) {
+      const link = el("a", "", "Download Zvro Loader");
+      link.href = loaderUrl;
+      note.append(" ", link);
+    }
+    parts.push(note);
+  }
   if (state === "paid") parts.push(el("p", "order-delivered", `Delivered ${day(item.deliveredAt)}`));
   return parts;
 }
 
-function orderCard(order) {
+function orderCard(order, loaderUrl) {
   const [tone, label] = orderState(order);
   const state = el("span", "order-state", label);
   state.dataset.state = tone;
@@ -80,7 +89,7 @@ function orderCard(order) {
     state, el("strong", "order-total", money(order.amountCents, order.currency)));
   const items = el("ul", "order-items", ...order.items.map((item) => el("li", "",
     el("p", "order-item-title", el("strong", "", item.title), item.quantity > 1 ? ` × ${item.quantity}` : ""),
-    ...delivery(item, order.state))));
+    ...delivery(item, order.state, loaderUrl))));
   const card = el("li", "service-panel order-card", head, items);
   if (order.payUrl) {
     const pay = el("a", "button small", order.awaitingPayment ? "Finish paying" : "Follow the payment");
@@ -97,9 +106,9 @@ export async function showOrders(section) {
   try {
     const response = await fetch("/api/orders", { headers: { accept: "application/json" } });
     if (!response.ok) throw new Error(`Orders request failed: ${response.status}`);
-    const { orders } = await response.json();
+    const { orders, loaderUrl } = await response.json();
     area.replaceChildren(orders.length
-      ? el("ul", "order-list", ...orders.map(orderCard))
+      ? el("ul", "order-list", ...orders.map((order) => orderCard(order, loaderUrl)))
       : el("div", "service-panel", el("h3", "", "No orders yet"), el("p", "", "Anything you buy while signed in shows up here, with its key and download.")));
   } catch {
     const retry = el("button", "button secondary", "Try again");

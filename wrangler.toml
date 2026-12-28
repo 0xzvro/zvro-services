@@ -18,6 +18,8 @@ EMAIL_DAILY_CODES = "80"
 CARD_PAYMENTS = "off"
 # The Keygen account that makes license keys. The id is not a secret. It also needs the KEYGEN_TOKEN secret.
 KEYGEN_ACCOUNT_ID = "15838638-f1d5-4824-86c4-058ddb7a5d88"
+# Where customers download Zvro Loader itself. Shown next to orders that need it. Empty shows no link.
+LOADER_URL = ""
 # The store's public receiving addresses. Crypto payments go straight to them. An empty one turns that coin off.
 CRYPTO_BTC_ADDRESS = "bc1q05z6kwew4c8hnzmj5ga74j5tx39c5kv2u3lmgn"
 CRYPTO_SOL_ADDRESS = "FQu5xcYhV2cPkrp8W6buURRc8hHW2rimLDPZ3XWBfQ85"
