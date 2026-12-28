@@ -117,7 +117,7 @@ This page is referred to in the product as the **Dev page**. It is protected by 
 4. **Automatic delivery** — per product: an uploaded file or a download link, and a stock of keys for each license length, one given out per unit sold.
 5. **Orders** — shows recent orders with customer, products, amount, payment and delivery state. An admin can deliver by hand, deliver from stock, or send a failed Discord message or email again, search every order, and mark one as refunded, which takes its key and download off the customer’s account. It sends no money, but an order paid from a store balance gets its money back there.
 6. **Balances** — what customers have on their store balance, with every change. An admin can add or take money, with a note that the customer sees.
-7. **Discord bot** — adds the slash commands to the server and holds the Zvro Loader `.exe` that `/getloader` sends.
+7. **Loader and Discord bot** — holds the Zvro Loader `.exe` that customers get with their order and from `/getloader`, and adds the slash commands to the server.
 
 The visual pattern is dark panels over the dark page, with rows and form controls on darker surfaces. Inputs/selects/textareas must retain dark backgrounds and readable light text. The previous white-field bug should not return. `public/assets/js/admin.js` owns rendering, editing, upload conversion, and API calls. Keep admin workflows direct and understandable to a first-time store owner.
 
@@ -198,7 +198,7 @@ functions/
   _loader.js                    Key lookup for Zvro Loader, and which files only it gets
   _discord.js                   Bot requests, signatures and command setup
   _staff-keys.js                Keys that staff make with /genkey
-  _loader-app.js                The Zvro Loader program that /getloader sends
+  _loader-app.js                The Zvro Loader program for orders and /getloader
   api/discord/interactions.js   Answers the slash commands
   _keygen.js                    Makes, suspends and restores license keys in Keygen
   api/crypto/[order].js         State of a crypto payment
@@ -317,11 +317,11 @@ Zvro Loader is the Windows app that starts what customers bought. Files of produ
 - `POST /api/loader/activate` links a key to the PC (`device`, a hash made by the app) with the `KEYGEN_TOKEN` secret, and returns the key's Keygen product. The Keygen policies allow one PC for each key. To move a customer to a new PC, delete the machine in Keygen.
 - `POST /api/loader/download` checks the key, product and PC with Keygen, then streams the file from R2. There is no link to share.
 - Both only accept keys that this store made and whose order is still paid, so guessed keys never reach Keygen's daily request limit. A key made by hand in the Keygen dashboard does not work in the app.
-- `LOADER_URL` in `wrangler.toml` is where customers download the app. It is shown next to their orders once it is set.
+- The app itself is uploaded once, under Loader and Discord bot on the Dev page (`functions/_loader-app.js`). `/api/download/loader` gives it to signed-in customers with a paid order. The account page, emails and Discord messages link there, and `/getloader` sends the same file. Upload a new version to replace it everywhere.
 
 ### Discord commands
 
-The store's bot has slash commands that Pages Functions answer, so no bot program has to run anywhere. "Add to server" under Discord bot on the Dev page registers them and gives Discord the address `/api/discord/interactions`. Press "Update commands" after changing `connectCommands()` in `functions/_discord.js`.
+The store's bot has slash commands that Pages Functions answer, so no bot program has to run anywhere. "Add to server" under Loader and Discord bot on the Dev page registers them and gives Discord the address `/api/discord/interactions`. Press "Update commands" after changing `connectCommands()` in `functions/_discord.js`.
 
 - `/genkey product length amount` makes up to 10 keys, for staff only: the `ADMIN_ROLE_ID` role or `ADMIN_DISCORD_IDS`. Discord also hides it from members when the admin role has a permission they don't, but the check in the function is what protects it.
 - The keys are a paid order of $0 with `stripe_session_id` starting with `staff:` and the staff member's name in `payment_intent_id`. So they work in Zvro Loader, show under Orders, and can be turned off there. They don't count as sales.
@@ -385,6 +385,7 @@ Customers can add $5 to $500 to a balance with crypto and pay for whole orders f
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
 | `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
 | `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
+| `/api/download/loader` | GET | Zvro Loader itself, for customers with a paid order |
 | `/api/loader/activate` | POST | Zvro Loader: links a key to a PC |
 | `/api/loader/download` | POST | Zvro Loader: streams a product's file after checking its key |
 | `/api/discord/interactions` | POST | Discord sends the bot's slash commands here |
