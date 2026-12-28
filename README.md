@@ -197,6 +197,7 @@ functions/
   _crypto.js                    Matches crypto payments to orders
   _loader.js                    Key lookup for Zvro Loader, and which files only it gets
   _discord.js                   Bot requests, signatures and command setup
+  _automod.js                   The /automod panel and Discord's word filter rule
   _staff-keys.js                Keys that staff make with /genkey
   _loader-app.js                The Zvro Loader program for orders and /getloader
   api/discord/interactions.js   Answers the slash commands
@@ -326,6 +327,7 @@ The store's bot has slash commands that Pages Functions answer, so no bot progra
 - `/genkey product length amount` makes up to 10 keys, for staff only: the `ADMIN_ROLE_ID` role or `ADMIN_DISCORD_IDS`. Discord also hides it from members when the admin role has a permission they don't, but the check in the function is what protects it.
 - The keys are a paid order of $0 with `stripe_session_id` starting with `staff:` and the staff member's name in `payment_intent_id`. So they work in Zvro Loader, show under Orders, and can be turned off there. They don't count as sales.
 - `/getloader` sends the uploaded loader to staff, to the customer role (`CUSTOMER_ROLE_ID`, or the role called Customer), and to anyone with a paid order on that Discord account.
+- `/automod` shows the blocked words to staff, with buttons to add and remove them and to turn the filter on or off. `functions/_automod.js` keeps them in a rule of Discord's own AutoMod, so Discord blocks the message before anyone sees it and nothing has to read the chat. The rule is the only copy of the list. The admin role is exempt. The bot needs the Manage Server permission.
 - Every reply is only visible to the person who used the command.
 - Requests are refused unless Discord signed them in the last five minutes. The public key is read with the bot token. Replies are filled in after the first answer, because Discord only waits three seconds.
 
