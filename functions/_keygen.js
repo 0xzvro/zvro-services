@@ -206,7 +206,7 @@ export async function setKeysActive(env, orderId, active) {
   return results.every((result) => result.status === "fulfilled");
 }
 
-/** Links a key to one PC for Zvro Loader. Returns "ok", "taken" when it is on another PC, or "failed". */
+/** Links a key to one PC for Zvro Loader. Returns "ok", "taken" (on another PC), "plan" (no device room on the plan), or "failed". */
 export async function linkDevice(env, licenseId, fingerprint, name) {
   try {
     await call(env, "POST", "machines", {
@@ -218,6 +218,7 @@ export async function linkDevice(env, licenseId, fingerprint, name) {
   } catch (cause) {
     if (cause.codes?.includes("FINGERPRINT_TAKEN")) return "ok"; // Linked before.
     if (cause.codes?.includes("MACHINE_LIMIT_EXCEEDED")) return "taken";
+    if (cause.reason === "limit") return "plan"; // the account's Keygen plan is out of device room
     console.error("Keygen device:", cause.message);
     return "failed";
   }
