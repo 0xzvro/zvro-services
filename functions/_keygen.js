@@ -12,9 +12,10 @@ export function keygenReady(env) {
 
 /** reason: "limit" for a full plan, "access" for a refused token, "missing", "refused" or "unreachable". */
 class KeygenError extends Error {
-  constructor(reason, message) {
+  constructor(reason, message, codes = []) {
     super(message);
     this.reason = reason;
+    this.codes = codes;
   }
 }
 
@@ -41,7 +42,7 @@ async function call(env, method, path, data) {
   if (response.ok) return body.data;
   const errors = Array.isArray(body.errors) ? body.errors : [];
   const codes = errors.map((item) => String(item.code || ""));
-  throw new KeygenError(reasonFor(response.status, codes), `Keygen answered ${response.status} ${codes.join(" ")} ${errors[0]?.source?.pointer || ""}`.trim());
+  throw new KeygenError(reasonFor(response.status, codes), `Keygen answered ${response.status} ${codes.join(" ")} ${errors[0]?.source?.pointer || ""}`.trim(), codes);
 }
 
 const linked = (type, id) => ({ data: { type, id } });
@@ -203,4 +204,38 @@ export async function setKeysActive(env, orderId, active) {
     }
   }));
   return results.every((result) => result.status === "fulfilled");
+}
+
+/** Links a key to one PC for Zvro Loader. Returns "ok", "taken" when it is on another PC, or "failed". */
+export async function linkDevice(env, licenseId, fingerprint, name) {
+  try {
+    await call(env, "POST", "machines", {
+      type: "machines",
+      attributes: { fingerprint, platform: "Windows", ...(name && { name }) },
+      relationships: { license: linked("licenses", licenseId) },
+    });
+    return "ok";
+  } catch (cause) {
+    if (cause.codes?.includes("FINGERPRINT_TAKEN")) return "ok"; // Linked before.
+    if (cause.codes?.includes("MACHINE_LIMIT_EXCEEDED")) return "taken";
+    console.error("Keygen device:", cause.message);
+    return "failed";
+  }
+}
+
+/** Asks Keygen about a key for one product on one PC. Returns its code, "VALID" when it works, or "UNREACHABLE". */
+export async function checkKey(env, key, product, fingerprint) {
+  try {
+    const response = await fetch(`${API}/${encodeURIComponent(env.KEYGEN_ACCOUNT_ID)}/licenses/actions/validate-key`, {
+      method: "POST",
+      headers: { accept: "application/vnd.api+json", "content-type": "application/vnd.api+json" },
+      body: JSON.stringify({ meta: { key, scope: { product, fingerprint } } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return "UNREACHABLE";
+    const { meta } = await response.json();
+    return meta.valid === true ? "VALID" : String(meta.code || "INVALID");
+  } catch {
+    return "UNREACHABLE";
+  }
 }

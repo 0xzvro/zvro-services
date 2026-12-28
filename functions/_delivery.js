@@ -1,6 +1,7 @@
 import { isEmailOnly } from "./_accounts.js";
 import { emailReady, sendOrder } from "./_email.js";
 import { MAX_KEYS_PER_RUN, makeKeys } from "./_keygen.js";
+import { LOADER_ONLY } from "./_loader.js";
 import { nowIso, siteUrl } from "./_shared.js";
 import { storeName } from "./_site.js";
 
@@ -104,26 +105,29 @@ export async function retryKeygen(env, request, waitUntil) {
 /**
  * Adds the keys and the current download to delivered lines. Every other line gets none.
  * An uploaded file becomes a link to /api/download, which checks the customer each time; site is
- * put in front of it for messages that are read outside the store.
+ * put in front of it for messages that are read outside the store. inLoader is set instead of a link
+ * when the file only comes through Zvro Loader.
  */
 export async function withDelivery(env, items, site = "") {
   const ids = JSON.stringify(items.map((item) => item.id));
   const [keys, links] = await env.DB.batch([
     env.DB.prepare("SELECT order_item_id, key_value FROM product_keys WHERE order_item_id IN (SELECT value FROM json_each(?)) ORDER BY id").bind(ids),
     env.DB.prepare(
-      `SELECT order_items.id, download_url, file_key IS NOT NULL AS has_file, file_name, file_size FROM order_items
+      `SELECT order_items.id, download_url, file_key IS NOT NULL AS has_file, ${LOADER_ONLY} AS in_loader, file_name, file_size FROM order_items
          JOIN product_delivery ON product_delivery.product_id = order_items.product_id
         WHERE order_items.id IN (SELECT value FROM json_each(?))`
     ).bind(ids),
   ]);
   return items.map((item) => {
     const link = item.delivered_at ? links.results.find((row) => row.id === item.id) : null;
+    if (link?.in_loader) Object.assign(link, { has_file: 0, download_url: "" });
     return {
       ...item,
       keys: item.delivered_at ? keys.results.filter((key) => key.order_item_id === item.id).map((key) => key.key_value) : [],
       downloadUrl: link?.has_file ? `${site}/api/download/${item.id}` : link?.download_url || "",
       fileName: link?.has_file ? link.file_name : "",
       fileSize: link?.has_file ? Number(link.file_size) : 0,
+      inLoader: Boolean(link?.in_loader),
     };
   });
 }
@@ -134,6 +138,7 @@ function messageFor(store, items, profileUrl) {
     ...item.keys.map((key) => `Key: ||\`${key.replaceAll("`", "'")}\`||`),
     item.keys.some((key) => key.includes("`")) ? "Copy the exact key from your profile." : "",
     item.downloadUrl ? `Download: ${item.downloadUrl}` : "",
+    item.inLoader ? "Enter your key in Zvro Loader to start it." : "",
     item.delivery_details,
   ].filter(Boolean).join("\n"));
   const ending = `Your orders are always on your profile: ${profileUrl}`;

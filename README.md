@@ -194,6 +194,7 @@ functions/
   api/checkout.js               Stripe Checkout Session creation
   _chains.js                    Coins, prices, and reading the blockchains
   _crypto.js                    Matches crypto payments to orders
+  _loader.js                    Key lookup for Zvro Loader, and which files only it gets
   _keygen.js                    Makes, suspends and restores license keys in Keygen
   api/crypto/[order].js         State of a crypto payment
   api/stripe/webhook.js         Signed Stripe payment event handler
@@ -288,7 +289,7 @@ Each product gets its keys from a pasted list or from [Keygen](https://keygen.sh
 - When an order is paid, the store picks random keys, saves them in `keygen_keys`, and then asks Keygen to make licenses with exactly those keys. Asking again after a lost answer therefore never makes a second one. The customer gets the keys once all of the line's keys exist.
 - If Keygen can't make a key, the paid order waits, and the Dev page says why. Visits to the store try again, at most once a minute for each order, and so does "Deliver now". While a paid order waits because the plan is full or the token is refused, Keygen products show as out of stock. A short outage does not stop sales.
 - Marking an order as refunded suspends its keys, and undoing it turns them on again.
-- The time starts when a program first checks the key. 1 month is 2,629,746 seconds, Keygen's own value. Keys are not locked to one computer.
+- The time starts when a program first checks the key. 1 month is 2,629,746 seconds, Keygen's own value. Zvro Loader links each key to the first PC that uses it; a program that checks a key without a `fingerprint` does not.
 - Only the order number is sent to Keygen, nothing about the customer. So every key counts by itself toward the plan's limit of active users.
 - Keygen revokes an admin token when that admin changes their password, two-factor sign-in or permissions. Make a new one and replace the secret.
 
@@ -303,6 +304,15 @@ Accept: application/vnd.api+json
 ```
 
 Open the program only if `meta.valid` is `true`. Otherwise `meta.code` says why, such as `EXPIRED`, `SUSPENDED`, `NOT_FOUND` or `PRODUCT_SCOPE_MISMATCH`. The product is required, so a key for one product can't open another. `data.attributes.expiry` is the end date, or `null` for lifetime. To catch a faked server, verify the [response signature](https://keygen.sh/docs/api/signatures/) with the account's public key.
+
+### Zvro Loader
+
+Zvro Loader is the Windows app that starts what customers bought. Files of products with Keygen keys are given out only through it: the account page, emails and `/api/download` never show them. `LOADER_ONLY` in `functions/_loader.js` is that rule. To release or update a product, upload its file under Automatic delivery on the Dev page. The app gets the newest one on every start.
+
+- `POST /api/loader/activate` links a key to the PC (`device`, a hash made by the app) with the `KEYGEN_TOKEN` secret, and returns the key's Keygen product. The Keygen policies allow one PC for each key. To move a customer to a new PC, delete the machine in Keygen.
+- `POST /api/loader/download` checks the key, product and PC with Keygen, then streams the file from R2. There is no link to share.
+- Both only accept keys that this store made and whose order is still paid, so guessed keys never reach Keygen's daily request limit. A key made by hand in the Keygen dashboard does not work in the app.
+- `LOADER_URL` in `wrangler.toml` is where customers download the app. It is shown next to their orders once it is set.
 
 ### Checkout and webhook
 
@@ -360,6 +370,8 @@ Customers can add $5 to $500 to a balance with crypto and pay for whole orders f
 | `/api/admin/delivery` | GET, POST, DELETE | Download links and key stock |
 | `/api/admin/files` | POST, PUT, DELETE | Upload, replace or remove a product's download file |
 | `/api/download/:item` | GET | A delivered product's file, for the customer who bought it |
+| `/api/loader/activate` | POST | Zvro Loader: links a key to a PC |
+| `/api/loader/download` | POST | Zvro Loader: streams a product's file after checking its key |
 | `/api/orders` | GET | The signed-in customer’s own orders |
 | `/api/balance` | GET | The signed-in customer’s balance, its history and open top-ups |
 | `/api/balance` | POST | Start adding money with a crypto payment |

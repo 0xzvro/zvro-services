@@ -1,3 +1,4 @@
+import { LOADER_ONLY } from "../../_loader.js";
 import { error, getUser, siteUrl } from "../../_shared.js";
 
 /** Sends the browser to the account page, which explains what happened. */
@@ -17,6 +18,7 @@ function attachment(name) {
 /**
  * The uploaded file of one delivered order line. The address is not a secret: every download checks
  * that the signed-in customer owns the line, that it is paid, and that it has been delivered.
+ * Files that belong to Zvro Loader are never given out here.
  */
 export async function onRequestGet({ request, env, params }) {
   if (!env.DB || !env.MEDIA) return error("Downloads are not connected yet.", 503);
@@ -30,7 +32,8 @@ export async function onRequestGet({ request, env, params }) {
        JOIN orders ON orders.id = order_items.order_id
        JOIN product_delivery ON product_delivery.product_id = order_items.product_id
       WHERE order_items.id = ? AND orders.discord_id = ? AND orders.state = 'paid'
-        AND order_items.delivered_at IS NOT NULL AND product_delivery.file_key IS NOT NULL`
+        AND order_items.delivered_at IS NOT NULL AND product_delivery.file_key IS NOT NULL
+        AND NOT ${LOADER_ONLY}`
   ).bind(itemId, user.id).first();
   if (!file) return toAccount(env, request, "unavailable");
 
