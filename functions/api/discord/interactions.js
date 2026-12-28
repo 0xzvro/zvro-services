@@ -1,11 +1,12 @@
+import { addForm, PREFIX, runPanel } from "../../_automod.js";
 import { COMMANDS, customerRole, finishReply, fromDiscord, lengthName } from "../../_discord.js";
 import { readLoaderApp } from "../../_loader-app.js";
 import { hasAdminRole, isListedAdmin } from "../../_roles.js";
 import { error, json, siteUrl } from "../../_shared.js";
 import { keyProducts, makeStaffKeys } from "../../_staff-keys.js";
 
-const [PING, COMMAND, AUTOCOMPLETE] = [1, 2, 4];
-const [PONG, MESSAGE, THINKING, CHOICES] = [1, 4, 5, 8];
+const [PING, COMMAND, COMPONENT, AUTOCOMPLETE, FORM] = [1, 2, 3, 4, 5];
+const [PONG, MESSAGE, THINKING, UPDATING, CHOICES, OPEN_FORM] = [1, 4, 5, 6, 8, 9];
 const ONLY_YOU = 64;
 // Stands for a product that is sold without lengths, because Discord wants an answer.
 const NO_LENGTH = "none";
@@ -30,6 +31,15 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (interaction.type === AUTOCOMPLETE) {
     return json({ type: CHOICES, data: { choices: data.name === COMMANDS.keys && isStaff(env, member) ? await suggest(env, options) : [] } });
   }
+  // A button, menu or form of the /automod panel.
+  if ([COMPONENT, FORM].includes(interaction.type) && String(data?.custom_id).startsWith(PREFIX)) {
+    if (!isStaff(env, member)) return say("Only staff can change the auto-mod.");
+    const [action, value] = data.custom_id.slice(PREFIX.length).split(":");
+    if (action === "add") return json({ type: OPEN_FORM, data: addForm(value) });
+    const input = interaction.type === FORM ? data.components?.[0]?.components?.[0]?.value : data.values;
+    waitUntil(finish(interaction, async () => finishReply(interaction, await runPanel(env, action, value, input))));
+    return json({ type: UPDATING });
+  }
   if (interaction.type !== COMMAND) return say("That isn’t something this bot can do.");
 
   let work;
@@ -39,14 +49,21 @@ export async function onRequestPost({ request, env, waitUntil }) {
     work = () => generate(env, interaction, options);
   } else if (data.name === COMMANDS.loader) {
     work = () => sendLoader(env, request, interaction);
+  } else if (data.name === COMMANDS.filter) {
+    if (!isStaff(env, member)) return say("Only staff can change the auto-mod.");
+    work = async () => finishReply(interaction, await runPanel(env, "show"));
   } else return say("That command is no longer in use.");
 
   // Discord waits three seconds for an answer, and Keygen can take longer. The message is filled in after.
-  waitUntil(work().catch(async (cause) => {
-    console.error(`/${data.name}:`, cause.message);
-    await finishReply(interaction, "Something went wrong. Try again in a minute.").catch(() => {});
-  }));
+  waitUntil(finish(interaction, work));
   return json({ type: THINKING, data: { flags: ONLY_YOU } });
+}
+
+async function finish(interaction, work) {
+  try { await work(); } catch (cause) {
+    console.error("Discord command:", interaction.data.name || interaction.data.custom_id, cause.message);
+    await finishReply(interaction, "Something went wrong. Try again in a minute.").catch(() => {});
+  }
 }
 
 async function suggest(env, options) {

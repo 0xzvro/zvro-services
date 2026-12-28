@@ -31,7 +31,7 @@ export function createDiscordPanel({ el, button, pill, shortDate, request, post,
       act(connect, "Setting up the commands…", () => post(API, {}), "The commands are in your server. If you don’t see them, restart Discord."));
     if (!commands) return row("Commands", "Discord couldn’t be asked. Reload the page to try again.", pill("Not known", "warn"), connect);
     const who = commands.customerRole ? `staff, the ${commands.customerRole} role and anyone with a paid order` : "staff and anyone with a paid order. There is no role called Customer in your server";
-    return row("Commands", `/genkey makes keys, for staff only. /getloader sends Zvro Loader to ${who}.`, commands.connected ? pill("On", "on") : pill("Off", "off"), connect);
+    return row("Commands", `/genkey makes keys and /automod changes the blocked words, both for staff only. /getloader sends Zvro Loader to ${who}.`, commands.connected ? pill("On", "on") : pill("Off", "off"), connect);
   }
 
   function loaderRow() {

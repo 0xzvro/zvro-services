@@ -52,11 +52,12 @@ export async function fromDiscord(request, env, body) {
 }
 
 /**
- * Fills in the private "thinking" message that a command was answered with. file is { name, data }.
+ * Fills in the private "thinking" message that a command was answered with. content is text, or a whole message
+ * with embeds and buttons. file is { name, data }.
  * The interaction's own token allows this for 15 minutes.
  */
 export async function finishReply(interaction, content, file) {
-  const message = { content, allowed_mentions: { parse: [] }, ...(file && { attachments: [{ id: 0, filename: file.name }] }) };
+  const message = { ...(typeof content === "string" ? { content } : content), allowed_mentions: { parse: [] }, ...(file && { attachments: [{ id: 0, filename: file.name }] }) };
   let body = JSON.stringify(message);
   if (file) {
     body = new FormData();
@@ -84,7 +85,7 @@ export async function customerRole(env, roles) {
 
 /* Setting up */
 
-export const COMMANDS = { keys: "genkey", loader: "getloader" };
+export const COMMANDS = { keys: "genkey", loader: "getloader", filter: "automod" };
 const [STRING, INTEGER] = [3, 4];
 
 // Administrator, Manage Server, Manage Roles, Ban, Kick, Manage Messages. Rarer ones first.
@@ -130,6 +131,7 @@ export async function connectCommands(env, site) {
     ],
   });
   await add({ name: COMMANDS.loader, description: "Get Zvro Loader. Only you see the reply.", default_member_permissions: null });
+  await add({ name: COMMANDS.filter, description: "Staff only: see and change the blocked words", default_member_permissions: staffPermission(env, roles) });
   // Discord calls the address with a signed test before it accepts it.
   await bot(env, "PATCH", "/applications/@me", { interactions_endpoint_url: endpointFor(site) });
 }
