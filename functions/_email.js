@@ -80,6 +80,7 @@ export async function sendOrder(env, email, orderId, items, profileUrl) {
     ...item.keys.map((key) => `Key: ${key}`),
     item.downloadUrl ? `Download: ${item.downloadUrl}` : "",
     item.inLoader ? "Enter your key in Zvro Loader to start it." : "",
+    item.loaderUrl ? `Download Zvro Loader: ${item.loaderUrl}` : "",
     item.delivery_details,
   ].filter(Boolean).join("\n")), ending, profileUrl].join("\n\n");
 
@@ -87,7 +88,7 @@ export async function sendOrder(env, email, orderId, items, profileUrl) {
 <p style="margin:0;${FONT};font-size:17px;font-weight:600;color:#f5f5f5">${escapeHtml(item.title)}</p>
 ${item.keys.map((key) => `<p style="margin:12px 0 0;padding:12px 14px;border-radius:10px;background:#0a0a0a;${MONO};font-size:15px;line-height:1.5;color:#f5f5f5;word-break:break-all">${escapeHtml(key)}</p>`).join("")}
 ${item.downloadUrl ? `<p style="margin:12px 0 0;${FONT};font-size:15px"><a href="${escapeHtml(item.downloadUrl)}" style="color:#f5f5f5">Download</a></p>` : ""}
-${item.inLoader ? `<p style="margin:12px 0 0;${FONT};font-size:15px;line-height:1.6;color:#b8b8b8">Enter your key in Zvro Loader to start it.</p>` : ""}
+${item.inLoader ? `<p style="margin:12px 0 0;${FONT};font-size:15px;line-height:1.6;color:#b8b8b8">Enter your key in Zvro Loader to start it.${item.loaderUrl ? ` <a href="${escapeHtml(item.loaderUrl)}" style="color:#f5f5f5">Download Zvro Loader</a>` : ""}</p>` : ""}
 ${item.delivery_details ? `<p style="margin:12px 0 0;${FONT};font-size:15px;line-height:1.6;color:#b8b8b8;white-space:pre-line">${escapeHtml(item.delivery_details)}</p>` : ""}
 </div>`).join("");
   return send(env, {

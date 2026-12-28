@@ -30,7 +30,7 @@ export async function onRequestGet({ request, env }) {
   const paid = new Set(orders.results.filter((order) => order.state === "paid").map((order) => order.id));
   const lines = await withDelivery(env, items.results);
   return json({
-    loaderUrl: String(env.LOADER_URL || ""),
+    loaderUrl: lines.find((item) => item.loaderUrl)?.loaderUrl || "",
     orders: orders.results.map((order) => ({
       id: order.id,
       amountCents: Number(order.amount_cents),

@@ -2,6 +2,7 @@ import { isEmailOnly } from "./_accounts.js";
 import { emailReady, sendOrder } from "./_email.js";
 import { MAX_KEYS_PER_RUN, makeKeys } from "./_keygen.js";
 import { LOADER_ONLY } from "./_loader.js";
+import { loaderAddress } from "./_loader-app.js";
 import { nowIso, siteUrl } from "./_shared.js";
 import { storeName } from "./_site.js";
 
@@ -106,7 +107,7 @@ export async function retryKeygen(env, request, waitUntil) {
  * Adds the keys and the current download to delivered lines. Every other line gets none.
  * An uploaded file becomes a link to /api/download, which checks the customer each time; site is
  * put in front of it for messages that are read outside the store. inLoader is set instead of a link
- * when the file only comes through Zvro Loader.
+ * when the file only comes through Zvro Loader, and loaderUrl is where to get that.
  */
 export async function withDelivery(env, items, site = "") {
   const ids = JSON.stringify(items.map((item) => item.id));
@@ -118,6 +119,7 @@ export async function withDelivery(env, items, site = "") {
         WHERE order_items.id IN (SELECT value FROM json_each(?))`
     ).bind(ids),
   ]);
+  const loaderUrl = links.results.some((row) => row.in_loader) ? await loaderAddress(env, site).catch(() => "") : "";
   return items.map((item) => {
     const link = item.delivered_at ? links.results.find((row) => row.id === item.id) : null;
     if (link?.in_loader) Object.assign(link, { has_file: 0, download_url: "" });
@@ -128,6 +130,7 @@ export async function withDelivery(env, items, site = "") {
       fileName: link?.has_file ? link.file_name : "",
       fileSize: link?.has_file ? Number(link.file_size) : 0,
       inLoader: Boolean(link?.in_loader),
+      loaderUrl: link?.in_loader ? loaderUrl : "",
     };
   });
 }
@@ -139,6 +142,7 @@ function messageFor(store, items, profileUrl) {
     item.keys.some((key) => key.includes("`")) ? "Copy the exact key from your profile." : "",
     item.downloadUrl ? `Download: ${item.downloadUrl}` : "",
     item.inLoader ? "Enter your key in Zvro Loader to start it." : "",
+    item.loaderUrl ? `Download Zvro Loader: ${item.loaderUrl}` : "",
     item.delivery_details,
   ].filter(Boolean).join("\n"));
   const ending = `Your orders are always on your profile: ${profileUrl}`;
