@@ -62,13 +62,18 @@ export async function onRequestPost({ request, env, waitUntil }) {
     return error("The parts could not be joined. Please try again.", 502);
   }
 
-  // Encrypt the assembled file before saving it as the product's download.
-  // The loader decrypts it in memory after downloading. If no key is configured,
+  // Only encrypt files for loader-only products (Keygen keys). Auto-delivery
+  // products stay unencrypted so the regular download endpoint can serve them.
+  // The loader decrypts in memory after downloading. If no key is configured,
   // the file is stored as-is and the loader skips decryption (backward compatible).
   let encryptedSize = object.size;
+  const delivery = await env.DB.prepare(
+    "SELECT uses_keys, key_source FROM product_delivery WHERE product_id = ?"
+  ).bind(productId).first();
+  const isLoaderOnly = delivery?.uses_keys && delivery.key_source === "keygen";
   const keyVersion = Number(env.PRODUCT_KEY_CURRENT || 0);
   const productKey = keyVersion ? env[`PRODUCT_KEY_V${keyVersion}`] : null;
-  if (productKey) {
+  if (isLoaderOnly && productKey) {
     try {
       const raw = await env.MEDIA.get(body.key);
       if (!raw) throw new Error("File vanished after upload");
