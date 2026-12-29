@@ -12,7 +12,8 @@ export async function onRequestPost({ request, env }) {
   if (found.response) return found.response;
   if (!keygenReady(env)) return error("Keys can’t be checked right now. Try again later.", 503);
   const result = await linkDevice(env, found.licenseId, found.device, found.name);
-  if (result === "taken") return error("This key is already used on another PC. Contact support to move it.", 409);
+  if (result === "taken") return error("This key is already linked to a different PC. Delete its device in Keygen to move it, then try again.", 409);
+  if (result === "plan") return error("Your Keygen plan is out of device slots. Remove old devices in Keygen, then try again.", 409);
   if (result !== "ok") return error("The key could not be linked to this PC right now. Try again in a minute.", 503);
   return json({ product: found.keygenProduct });
 }
