@@ -1,3 +1,4 @@
+import { encryptProduct } from "../../_product-crypto.js";
 import { error, json, nowIso, requireAdmin, sameOrigin, text } from "../../_shared.js";
 
 // Cloudflare refuses requests over 100 MB, so the browser sends a file in parts and R2 joins them.
@@ -60,6 +61,28 @@ export async function onRequestPost({ request, env, waitUntil }) {
   try { object = await multipart.complete(parts.map(({ partNumber, etag }) => ({ partNumber, etag }))); } catch {
     return error("The parts could not be joined. Please try again.", 502);
   }
+
+  // Encrypt the assembled file before saving it as the product's download.
+  // The loader decrypts it in memory after downloading. If no key is configured,
+  // the file is stored as-is and the loader skips decryption (backward compatible).
+  let encryptedSize = object.size;
+  const keyVersion = Number(env.PRODUCT_KEY_CURRENT || 0);
+  const productKey = keyVersion ? env[`PRODUCT_KEY_V${keyVersion}`] : null;
+  if (productKey) {
+    try {
+      const raw = await env.MEDIA.get(body.key);
+      if (!raw) throw new Error("File vanished after upload");
+      const plainBytes = new Uint8Array(await raw.arrayBuffer());
+      const encrypted = encryptProduct(plainBytes, productKey, keyVersion);
+      await env.MEDIA.put(body.key, encrypted, { httpMetadata: { contentType: "application/octet-stream" } });
+      encryptedSize = encrypted.byteLength;
+    } catch (cause) {
+      console.error("Product encryption failed:", cause.message);
+      await env.MEDIA.delete(body.key);
+      return error("The file could not be encrypted. Try uploading again.", 500);
+    }
+  }
+
   let previous;
   try {
     if (object.size !== size) throw new Error("Size mismatch");

@@ -26,6 +26,8 @@ CRYPTO_SOL_ADDRESS = "FQu5xcYhV2cPkrp8W6buURRc8hHW2rimLDPZ3XWBfQ85"
 # ETH and USDT on the Ethereum network. Both also need the BLOCKSCOUT_API_KEY secret, or they stay off.
 CRYPTO_ETH_ADDRESS = "0x8f12e3197b8e6ead5d6e88038721ea1a4967c94b"
 CRYPTO_USDT_ETH_ADDRESS = ""
+# Which key version to use when encrypting new product uploads. Bump when you rotate keys.
+PRODUCT_KEY_CURRENT = "1"
 
 [[d1_databases]]
 binding = "DB"
