@@ -67,6 +67,9 @@ async function productFor(env, productId) {
   return product.id;
 }
 
+// The licence clock starts when the key is first activated on a PC, not when it is bought or merely checked.
+const EXPIRATION_BASIS = "FROM_FIRST_ACTIVATION";
+
 /** The Keygen policy for one length of a product. It holds how long a key works. */
 async function policyFor(env, productId, license) {
   const saved = await env.DB.prepare("SELECT keygen_id FROM keygen_policies WHERE product_id = ? AND license = ?").bind(productId, license).first();
@@ -79,8 +82,8 @@ async function policyFor(env, productId, license) {
       attributes: {
         name: LICENSES[license] || "Lifetime",
         duration: LICENSE_SECONDS[license] ?? null,
-        // The time starts when the program first checks the key, not when it is bought.
-        expirationBasis: "FROM_FIRST_VALIDATION",
+        // The time starts when the key is first activated on a PC (see EXPIRATION_BASIS), not when it is bought.
+        expirationBasis: EXPIRATION_BASIS,
         // A program has to say which product it is, so a key for one product can't open another.
         requireProductScope: true,
       },
@@ -98,7 +101,11 @@ async function policyFor(env, productId, license) {
 
 /** Makes what Keygen needs before the first sale, so a wrong token shows up on the Dev page and not in an order. */
 export async function prepareProduct(env, productId, licenses) {
-  for (const license of licenses) await policyFor(env, productId, license);
+  for (const license of licenses) {
+    const policyId = await policyFor(env, productId, license);
+    // Bring a policy made by an older version into line, so re-saving a product fixes its timers.
+    await call(env, "PATCH", `policies/${policyId}`, { type: "policies", attributes: { expirationBasis: EXPIRATION_BASIS } });
+  }
 }
 
 // No 0, O, 1, I or L, so a key can be typed. 25 of these are about 124 bits.
