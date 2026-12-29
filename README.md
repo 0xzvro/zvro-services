@@ -295,7 +295,7 @@ Each product gets its keys from a pasted list or from [Keygen](https://keygen.sh
 - When an order is paid, the store picks random keys, saves them in `keygen_keys`, and then asks Keygen to make licenses with exactly those keys. Asking again after a lost answer therefore never makes a second one. The customer gets the keys once all of the line's keys exist.
 - If Keygen can't make a key, the paid order waits, and the Dev page says why. Visits to the store try again, at most once a minute for each order, and so does "Deliver now". While a paid order waits because the plan is full or the token is refused, Keygen products show as out of stock. A short outage does not stop sales.
 - Marking an order as refunded suspends its keys, and undoing it turns them on again.
-- The time starts when a program first checks the key. 1 month is 2,629,746 seconds, Keygen's own value. Zvro Loader links each key to the first PC that uses it; a program that checks a key without a `fingerprint` does not.
+- The time starts when a key is first activated on a PC (the policy's `expirationBasis` is `FROM_FIRST_ACTIVATION`), not when it is bought or merely checked. 1 month is 2,629,746 seconds, Keygen's own value. Zvro Loader links each key to the first PC that uses it. Re-saving a product under Automatic delivery updates the basis on policies made by an older version.
 - Only the order number is sent to Keygen, nothing about the customer. So every key counts by itself toward the plan's limit of active users.
 - Keygen revokes an admin token when that admin changes their password, two-factor sign-in or permissions. Make a new one and replace the secret.
 
