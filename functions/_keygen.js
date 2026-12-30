@@ -227,7 +227,7 @@ export async function linkDevice(env, licenseId, fingerprint, name) {
     if (cause.codes?.includes("MACHINE_LIMIT_EXCEEDED")) return "taken";
     if (cause.reason === "limit") return "plan"; // the account's Keygen plan is out of device room
     console.error("Keygen device:", cause.message);
-    return "failed";
+    return "failed:" + String(cause.message || cause.reason || "unknown").slice(0, 120);
   }
 }
 

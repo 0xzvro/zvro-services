@@ -14,6 +14,7 @@ export async function onRequestPost({ request, env }) {
   const result = await linkDevice(env, found.licenseId, found.device, found.name);
   if (result === "taken") return error("This key is already linked to a different PC. Delete its device in Keygen to move it, then try again.", 409);
   if (result === "plan") return error("Your Keygen plan is out of device slots. Remove old devices in Keygen, then try again.", 409);
+  if (String(result).startsWith("failed")) return error(`The key could not be linked to this PC right now (${String(result).replace(/^failed:?/, "") || "unknown"}). Try again in a minute.`, 503);
   if (result !== "ok") return error("The key could not be linked to this PC right now. Try again in a minute.", 503);
   return json({ product: found.keygenProduct });
 }
